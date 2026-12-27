@@ -9,6 +9,12 @@ from mcp.client import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.shared._httpx_utils import create_mcp_http_client
 
+from app import mcp_server
+from app.api.deps import RateLimit
+from app.db import new_session
+from app.models import User
+from app.services import users
+
 REQUIRED = {
     "search_restaurants", "get_menu", "add_to_cart", "view_cart",
     "preview_order", "place_order", "track_order", "cancel_order",
@@ -248,5 +254,32 @@ def test_same_confirmation_sent_twice_creates_one_order(base_url, new_token):
             results = await asyncio.gather(*(c.call_tool("place_order", args) for _ in range(5)))
             assert sum(not r.is_error for r in results) == 1
             assert len((await ok(c, "get_past_orders"))["orders"]) == 1
+
+    asyncio.run(run())
+
+
+def second_token(token, kind):
+    with new_session() as db:
+        user_id = users.find_token(db, token, "mcp").user_id
+        return users.issue_token(db, db.get_one(User, user_id), kind)
+
+
+def test_tool_calls_are_limited_for_each_user(base_url, new_token, monkeypatch):
+    monkeypatch.setattr(mcp_server, "call_limit", RateLimit(2, 60, "Wait."))
+    token = new_token()
+
+    async def run():
+        async with connect(base_url, token) as c:
+            await ok(c, "view_cart")
+            await refused(c, "add_to_cart", dish_id="D0001", no_nuts=True)  # a refused call counts
+            text = await refused(c, "add_to_cart", dish_id="D0001")
+            assert "TOO_MANY_REQUESTS" in text
+        async with connect(base_url, second_token(token, "mcp")) as c:  # no way around it
+            assert "TOO_MANY_REQUESTS" in await refused(c, "view_cart")
+        async with connect(base_url, new_token()) as c:  # someone else
+            await ok(c, "view_cart")
+        async with connect(base_url, second_token(token, "agent")) as c:  # Genie has its own limit
+            for _ in range(4):
+                assert (await ok(c, "view_cart"))["items"] == []
 
     asyncio.run(run())

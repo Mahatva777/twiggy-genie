@@ -34,11 +34,14 @@ Open `http://localhost:8000` for the web app. The REST API reference is at `http
 
 ## Get a test token
 
-For a local copy, use `http://localhost:8000` instead of the live address.
+This endpoint needs a key. The server reads it from `EVAL_TOKEN_KEY`, and you send the same value in the `X-Eval-Key` header. If the server has no key, the endpoint is switched off.
+
+For a local copy, set `EVAL_TOKEN_KEY` in `.env` and use `http://localhost:8000` instead of the live address.
 
 ```bash
 curl -X POST https://twiggy-genie-prod.up.railway.app/api/eval/token \
   -H 'Content-Type: application/json' \
+  -H 'X-Eval-Key: <key>' \
   -d '{"diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 500}'
 ```
 
@@ -83,6 +86,8 @@ Refused calls return a tool error that contains a fixed code, such as `ALLERGEN_
 
 Clients often guess argument names. A common other name, such as `allergens` for `avoid_allergens`, is applied under its real name. `city` and `restaurant_id` are checked against the facts. Any other unknown argument is refused with `UNKNOWN_ARGUMENT`, because an ignored allergy or limit would be dangerous.
 
+Each user can make 60 tool calls a minute. After that, a call is refused with `TOO_MANY_REQUESTS`.
+
 An allergy can be sent with `search_restaurants`, `add_to_cart` or `preview_order`. It then applies to this order and to later ones. No tool can remove it. The user can, in the web app.
 
 ## Genie
@@ -110,6 +115,8 @@ The container is ready for Railway. `start.sh` loads the dataset and starts one 
 | `DATABASE_URL` | The Postgres address |
 | `LLM_PROVIDER` and the matching key | As in `.env.example` |
 | `CLIENT_IP_HEADER` | The header in which the host puts the caller's address, for example `X-Real-IP` on Railway. The limits for logins and sign-ups use it. Leave it empty if the host has no such header, because a caller could then fake it |
+| `EVAL_TOKEN_KEY` | A long random secret for `/api/eval/token`. Without it, nobody can create test tokens |
+| `MCP_CALLS_PER_MINUTE` | Optional limit on tool calls for each user, 60 by default |
 | `DAILY_MESSAGES`, `DAILY_MESSAGES_PER_USER` | Optional limits on Genie, 3,000 and 200 by default, because each message can make several paid model calls |
 
 `/health` reads from every table. If a new version does not fit the database, the check fails and the old version stays online. The seed creates missing tables but never changes an existing one, so add a migration before you change a table that holds real data.

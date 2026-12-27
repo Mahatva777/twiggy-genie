@@ -16,6 +16,8 @@ from pydantic import Field
 from sqlalchemy.exc import DataError
 from sqlalchemy.orm import Session
 
+from app.api.deps import RateLimit
+from app.config import get_settings
 from app.db import new_session
 from app.domain.food import KNOWN_ALLERGENS
 from app.domain.geo import normalise_city
@@ -25,6 +27,9 @@ from app.schemas import CartView, Menu, OrderView, PastOrders, PlaceResult, Prev
 from app.services import carts, catalogue, orders, users
 
 log = logging.getLogger("twiggy.mcp")
+call_limit = RateLimit(
+    get_settings().mcp_calls_per_minute, 60, "Too many tool calls. Wait a minute, then try again."
+)
 
 INSTRUCTIONS = """\
 Twiggy delivers food in six Indian cities. Each tool acts for the signed-in user, whose city, \
@@ -66,6 +71,7 @@ class TokenVerifier:
                     scopes=[],
                     expires_at=int(row.expires_at.timestamp()),
                     subject=row.user_id,
+                    claims={"kind": row.kind},
                 )
 
         return await anyio.to_thread.run_sync(check)
@@ -89,6 +95,21 @@ async def _as_user[T](work: Callable[[Session, User], T]) -> T:
         return await anyio.to_thread.run_sync(run)
     except AppError as exc:
         log.info("tool refused: %s", exc.code)
+        raise ToolError(f"{exc.code}: {exc.message}") from exc
+
+
+def _limit_calls() -> None:
+    """For each user, so a second token gives no extra calls.
+
+    Genie is left out. Its messages are limited already, and a stop here could cut an order short.
+    """
+    token = get_access_token()
+    if token is None or token.subject is None or (token.claims or {}).get("kind") == "agent":
+        return
+    try:
+        call_limit.hit(token.subject)
+    except AppError as exc:
+        log.warning("too many tool calls: user %s", token.subject)
         raise ToolError(f"{exc.code}: {exc.message}") from exc
 
 
@@ -176,6 +197,7 @@ class StrictServer(MCPServer):
     """
 
     async def call_tool(self, name: str, arguments: dict[str, Any], context=None):
+        _limit_calls()
         known = {t.name: t.input_schema.get("properties", {}) for t in await self.list_tools()}
         if name in known:
             arguments = await _understand_extras(name, arguments, {*known[name]})

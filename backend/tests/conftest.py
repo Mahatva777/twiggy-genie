@@ -7,6 +7,7 @@ import time
 os.environ["DATABASE_URL"] = os.environ.get(
     "TEST_DATABASE_URL", "postgresql+psycopg://localhost/twiggy_test"
 )
+os.environ["EVAL_TOKEN_KEY"] = "test-key"
 
 import httpx
 import pytest
@@ -50,7 +51,9 @@ def base_url(app):
 def new_token(base_url):
     def make(**profile) -> str:
         body = {"diet": "nonveg", "allergens": [], "city": "Bengaluru", **profile}
-        response = httpx.post(f"{base_url}/api/eval/token", json=body)
+        response = httpx.post(
+            f"{base_url}/api/eval/token", json=body, headers={"X-Eval-Key": "test-key"}
+        )
         assert response.status_code == 200, response.text
         return response.json()["token"]
 

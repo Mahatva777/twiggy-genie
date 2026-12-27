@@ -686,8 +686,25 @@ def test_secrets_are_hashed(api, sql):
 
 
 def test_eval_token_rejects_bad_profiles(base_url):
+    key = {"X-Eval-Key": "test-key"}
     for bad in ({"diet": "vegan"}, {"city": "Paris"}, {"budget": -5}):
-        assert httpx.post(f"{base_url}/api/eval/token", json=bad).status_code == 422
+        response = httpx.post(f"{base_url}/api/eval/token", json=bad, headers=key)
+        assert response.status_code == 422
+
+
+@pytest.mark.parametrize("headers", [{}, {"X-Eval-Key": ""}, {"X-Eval-Key": "wrong"}])
+def test_eval_token_needs_the_key(base_url, sql, headers):
+    before = sql("select count(*) from users")
+    response = httpx.post(f"{base_url}/api/eval/token", json={}, headers=headers)
+    assert (response.status_code, code(response)) == (401, "BAD_EVAL_KEY")
+    assert sql("select count(*) from users") == before
+
+
+@pytest.mark.parametrize("headers", [{}, {"X-Eval-Key": ""}, {"X-Eval-Key": "test-key"}])
+def test_eval_token_is_off_without_a_key_on_the_server(base_url, monkeypatch, headers):
+    monkeypatch.setattr(get_settings(), "eval_token_key", "")
+    response = httpx.post(f"{base_url}/api/eval/token", json={}, headers=headers)
+    assert (response.status_code, code(response)) == (404, "EVAL_TOKENS_OFF")
 
 
 @pytest.mark.parametrize(
