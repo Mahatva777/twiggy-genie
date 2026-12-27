@@ -28,7 +28,7 @@ class Settings(BaseSettings):
     high_value_limit: int = 2000
 
     # Genie. The keys are read from the environment and never logged.
-    llm_provider: Literal["gemini", "anthropic"] = "gemini"
+    llm_provider: Literal["anthropic", "gemini"] = "anthropic"
     gemini_api_key: str = Field(default="", repr=False)
     gemini_model: str = "gemini-3.1-flash-lite"
     anthropic_api_key: str = Field(default="", repr=False)
@@ -36,7 +36,7 @@ class Settings(BaseSettings):
     turn_seconds: float = 150  # longest time for one reply
     # Every message can make several paid model calls, so there is a limit for each day.
     daily_messages_per_user: int = 200
-    daily_messages: int = 3000
+    daily_messages: int = 1000  # about $1.50 a day with claude-haiku-5-5
     port: int = 8000
     mcp_url: str | None = None  # defaults to this server's own /mcp
 

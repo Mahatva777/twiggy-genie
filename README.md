@@ -11,7 +11,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the design and the reasons behind it.
 | Part | State |
 |---|---|
 | Commerce API, MCP server, test token | Live, with tests |
-| Genie agent and web app | Live, with Gemini |
+| Genie agent and web app | Live, with Claude Haiku 5.5 |
 | Evals | Five runs done; results below |
 | Deployment | Live on Railway, with Postgres on Neon |
 | Bonus | Voice ordering, Hinglish and Hindi, suggestions for the time of day |
@@ -22,7 +22,7 @@ You need Python 3.12 or later, [uv](https://docs.astral.sh/uv/), Node.js 22.12 o
 
 ```bash
 createdb twiggy_dev
-cp .env.example .env   # add a Gemini or Claude key for Genie
+cp .env.example .env   # add a Claude key, or a Gemini key with LLM_PROVIDER=gemini
 (cd web && npm ci && npm run build)
 cd backend
 uv sync
@@ -111,10 +111,10 @@ The container is ready for Railway. `start.sh` loads the dataset and starts one 
 | Variable | Value |
 |---|---|
 | `DATABASE_URL` | The Postgres address |
-| `LLM_PROVIDER` and the matching key | As in `.env.example` |
+| `ANTHROPIC_API_KEY` | The Claude key for Genie. To use Gemini instead, set `LLM_PROVIDER=gemini` and `GEMINI_API_KEY` |
 | `CLIENT_IP_HEADER` | The header in which the host puts the caller's address, for example `X-Real-IP` on Railway. The limits for logins and sign-ups use it. Leave it empty if the host has no such header, because a caller could then fake it |
 | `MCP_CALLS_PER_MINUTE` | Optional limit on tool calls for each user, 60 by default |
-| `DAILY_MESSAGES`, `DAILY_MESSAGES_PER_USER` | Optional limits on Genie, 3,000 and 200 by default, because each message can make several paid model calls |
+| `DAILY_MESSAGES`, `DAILY_MESSAGES_PER_USER` | Optional limits on Genie, 1,000 and 200 by default, because each message can make several paid model calls |
 
 `/health` reads from every table. If a new version does not fit the database, the check fails and the old version stays online. The seed creates missing tables but never changes an existing one, so add a migration before you change a table that holds real data.
 
@@ -134,7 +134,7 @@ Scoring is plain code. It reads the orders in the database, the tool calls and t
 
 ### Latest run
 
-Model: `gemini-3.1-flash-lite`, 27 December 2026.
+Model: `gemini-3.1-flash-lite`, 27 December 2026. The live app now uses `claude-haiku-5-5`, and we have not run the full evals with it yet. The safety rules are in code, so they are the same for both models.
 
 | Measure | 40 sample intents | Our 6 extra cases |
 |---|---|---|

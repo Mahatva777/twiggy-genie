@@ -132,6 +132,29 @@ def test_a_used_up_quota_means_busy():
         assert caught.value.code == "GENIE_BUSY"
 
 
+@pytest.mark.parametrize(
+    ("status", "kind", "text"),
+    [
+        (400, "invalid_request_error", "Your credit balance is too low to access the API."),
+        (402, "billing_error", "Payment problem"),
+        (401, "authentication_error", "invalid x-api-key"),
+    ],
+)
+def test_no_claude_credit_or_a_wrong_key_gives_a_clear_message(status, kind, text):
+    def refuse(request):
+        return httpx2.Response(
+            status, json={"type": "error", "error": {"type": kind, "message": text}}
+        )
+
+    model = ClaudeModel("claude-haiku-5-5", "test")
+    model._client = anthropic.AsyncAnthropic(
+        api_key="test", http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(refuse))
+    )
+    with pytest.raises(AppError, match="order from the menu") as caught:
+        collect(model, [model.user_message("hi")])
+    assert caught.value.code == "GENIE_OFF"
+
+
 def test_replies_written_by_code_fit_each_history():
     claude_model, gemini_model = ClaudeModel("m", "test"), GeminiModel("m", "test")
     assert claude_model.assistant_message("Done")["role"] == "assistant"

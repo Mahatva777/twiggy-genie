@@ -34,7 +34,7 @@ Twiggy Genie lets a user order food in plain language, from Twiggy's own chat or
 | Backend | Python, FastAPI, official MCP Python SDK (Streamable HTTP, stateless) |
 | Database | Postgres on Neon |
 | Agent | Our own small tool-calling loop; model provider set in config |
-| Models | Gemini free tier for development; Claude for the live app and final evals |
+| Models | Claude Haiku 5.5 for the live app; Gemini for development and the published evals |
 | Hosting | One Docker container on Railway, which does not sleep during its trial; Render as backup |
 
 ## 2. Data model
@@ -103,7 +103,7 @@ A tool never ignores an argument that it does not have. Without this, an assista
 | Password guessing | 10 logins in 5 minutes for each account and 20 a minute for each address. |
 | Too many tool calls | 60 a minute for each user over MCP, however many tokens they have. Genie is left out, because its messages are limited. |
 | Test tokens | `/api/eval/token` is open, because the automated tests call it with only a profile. It creates an empty test user and allows 300 requests a minute for each address. |
-| Cost of the model | 20 messages a minute and 200 a day for each user, 3,000 a day for everyone, and 150 seconds for one reply. The daily numbers are settings. |
+| Cost of the model | 20 messages a minute and 200 a day for each user, 1,000 a day for everyone, and 150 seconds for one reply. The daily numbers are settings. |
 | Overload | Request size, database connections and password checks at the same time are limited. |
 
 ## 6. ETA and order status

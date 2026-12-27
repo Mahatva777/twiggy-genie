@@ -96,6 +96,13 @@ def _busy(exc: Exception) -> AppError:
 _TEMPORARY = ("overloaded_error", "rate_limit_error", "api_error", "timeout_error")
 
 
+def _account_problem(exc: anthropic.APIStatusError) -> bool:
+    """No credit left, or a wrong key. Trying again does not help until the owner fixes it."""
+    # The API reports an empty balance as 402, or as 400 with only the text to tell it apart.
+    no_credit = exc.status_code == 402 or "credit balance" in str(exc).lower()
+    return no_credit or exc.status_code in (401, 403)
+
+
 class ClaudeModel:
     provider = "anthropic"
 
@@ -145,6 +152,10 @@ class ClaudeModel:
         except anthropic.APIConnectionError as exc:
             raise _busy(exc) from exc
         except anthropic.APIStatusError as exc:
+            if _account_problem(exc):
+                log.error("Claude account problem: %s %s", exc.status_code, str(exc)[:200])
+                text = "Genie is not available right now. You can still order from the menu."
+                raise AppError("GENIE_OFF", text, 503) from exc
             if exc.status_code == 429 or exc.status_code >= 500 or exc.type in _TEMPORARY:
                 raise _busy(exc) from exc
             raise
