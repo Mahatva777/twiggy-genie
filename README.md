@@ -184,4 +184,4 @@ The browser test signs up, asks Genie, adds a dish, confirms and tracks the orde
 
 ## Deployment
 
-One Docker container on Railway, with Postgres on Neon. A push to `main` goes live. `/health` checks the database, so a version that does not fit it does not replace the running one. All settings are in [.env.example](.env.example).
+One Docker container on Railway, with Postgres on Neon. We start each deployment by hand in Railway. `/health` reads from every table of the database, and Railway asks it before it uses a new version. The app can be unavailable for a few seconds during the switch. All settings are in [.env.example](.env.example).
