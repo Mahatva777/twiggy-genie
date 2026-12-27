@@ -1,17 +1,15 @@
 """Sign up, log in, profile, MCP tokens and the test-token endpoint."""
 
-import secrets
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Request, Response
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import AfterValidator, BaseModel, EmailStr, Field, model_validator
 
 from app.api.deps import COOKIE, Db, RateLimit, SessionUser
 from app.config import get_settings
 from app.domain.food import KNOWN_ALLERGENS, normalise_allergens, normalise_diet
 from app.domain.geo import AREAS, CENTRE, locate, normalise_city
-from app.errors import AppError
 from app.models import User
 from app.services import users
 
@@ -165,16 +163,7 @@ def options() -> dict:
     }
 
 
-def _eval_key(x_eval_key: Annotated[str, Header()] = "") -> None:
-    key = get_settings().eval_token_key
-    if not key:
-        raise AppError("EVAL_TOKENS_OFF", "Test tokens are switched off on this server.", 404)
-    if not secrets.compare_digest(x_eval_key.encode(), key.encode()):
-        raise AppError("BAD_EVAL_KEY", "The X-Eval-Key header is missing or not correct.", 401)
-
-
-# The limit comes first, so it also counts wrong keys.
-@router.post("/eval/token", dependencies=[Depends(eval_limit), Depends(_eval_key)])
+@router.post("/eval/token", dependencies=[Depends(eval_limit)])
 def eval_token(body: EvalProfileIn, db: Db) -> TokenOut:
     """Create a fresh, empty test user and return an MCP token for it."""
     user = users.create_user(db, **body.model_dump(), is_eval=True)

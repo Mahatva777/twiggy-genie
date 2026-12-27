@@ -24,8 +24,6 @@ class Settings(BaseSettings):
     session_days: int = 14
     mcp_token_days: int = 30
     mcp_calls_per_minute: int = 60  # for each user of an outside assistant
-    # The secret for POST /api/eval/token, which creates test users. Empty: the endpoint is off.
-    eval_token_key: str = Field(default="", repr=False)
     confirmation_minutes: int = 10
     high_value_limit: int = 2000
 

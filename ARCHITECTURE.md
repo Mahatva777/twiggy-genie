@@ -102,7 +102,7 @@ A tool never ignores an argument that it does not have. Without this, an assista
 | Closed restaurant | `is_open` decides. `open_hours` is shown as information only. |
 | Password guessing | 10 logins in 5 minutes for each account and 20 a minute for each address. |
 | Too many tool calls | 60 a minute for each user over MCP, however many tokens they have. Genie is left out, because its messages are limited. |
-| Test tokens | `/api/eval/token` needs a secret key, and is off if the server has none. |
+| Test tokens | `/api/eval/token` is open, because the automated tests call it with only a profile. It creates an empty test user and allows 300 requests a minute for each address. |
 | Cost of the model | 20 messages a minute and 200 a day for each user, 3,000 a day for everyone, and 150 seconds for one reply. The daily numbers are settings. |
 | Overload | Request size, database connections and password checks at the same time are limited. |
 
