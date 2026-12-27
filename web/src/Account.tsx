@@ -139,6 +139,8 @@ export function SignIn({ ended, onDone }: { ended: boolean; onDone: (me: Me) => 
     <main className="signin">
       <section className="pitch">
         <p className="logo">twiggy</p>
+        <img className="plate left" src="/hero-idli.svg" alt="" />
+        <img className="plate right" src="/hero-dosa.svg" alt="" />
         <h1>Say what you feel like eating.</h1>
         <p>
           Genie finds it nearby, leaves out anything you are allergic to, and orders only after you say yes.

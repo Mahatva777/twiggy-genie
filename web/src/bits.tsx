@@ -13,6 +13,48 @@ export function VegMark({ type }: { type: Dish["veg_type"] }) {
   return <span className={`vegmark ${type}`} role="img" aria-label={VEG_LABEL[type]} title={VEG_LABEL[type]} />;
 }
 
+const ICONS = {
+  mic: "M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0ZM5 11a7 7 0 0 0 14 0M12 18v3",
+  send: "M12 19V5M6 11l6-6 6 6",
+  pin: "M12 21c5-5.500 7-8.500 7-11.500a7 7 0 0 0-14 0C5 12.500 7 15.500 12 21ZM12 7.500a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z",
+  shield: "M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6ZM9 12l2 2 4-4",
+  bag: "M5 8h14l-1 12H6ZM9 8a3 3 0 0 1 6 0",
+  search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM20 20l-4-4",
+};
+
+export function Icon({ name, size = 20 }: { name: keyof typeof ICONS; size?: number }) {
+  return (
+    <svg className="icon" viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
+      <path d={ICONS[name]} />
+    </svg>
+  );
+}
+
+const NO_PICTURE = "/dishes/plate.webp";
+
+/** The picture for a dish. Every size of a dish shares one, and an unknown dish gets an empty plate. */
+export function DishPicture({ name }: { name: string }) {
+  const file = name
+    .replace(/ \((Regular|Large|Combo|Special)\)$/, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .replaceAll(" ", "-");
+  return (
+    <img
+      className="picture"
+      src={`/dishes/${file}.webp`}
+      alt=""
+      width={400}
+      height={400}
+      loading="lazy"
+      onError={(e) => {
+        if (!e.currentTarget.src.endsWith(NO_PICTURE)) e.currentTarget.src = NO_PICTURE;
+      }}
+    />
+  );
+}
+
 export function Spice({ level }: { level: number }) {
   if (!level) return null;
   return (

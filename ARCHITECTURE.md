@@ -139,14 +139,15 @@ Other points:
 
 ## 8. Web app
 
-- The storefront is in the centre, with a fixed chat window on the left and a full-size live panel on the right.
-- The right panel moves from cart to preview to order tracking. The chat shows only a one-line cart bar.
-- On mobile, the chat opens full screen and the cart becomes a bottom sheet.
+- Genie comes first: the prompt is at the top of the page, and the latest reply appears under it. Earlier messages stay folded away. The storefront follows, with a live panel on the right.
+- The right panel moves from cart to preview to order tracking. An "Ask Genie" button appears when the prompt is out of view.
+- On mobile, everything is in one column and the cart becomes a bottom sheet.
+- The dataset has no photos, so `web/art/draw.py` draws one picture for each of the 46 dishes. All sizes of a dish share it, and an unknown dish gets an empty plate.
 - Tool calls appear as short lines that expand for detail.
 - After a lost connection, the app reads the cart and the orders again, because the server may have finished the work.
 - The "Yes, place order" button in the chat works only for the current confirmation. Any change to the cart removes it.
 - Voice uses the browser's speech recognition and speech output. The words go through `/api/chat` like typed ones, so no rule is different for speech.
-- Colours: off-white background, saffron for actions, deep green for safety badges.
+- Colours: banana leaf green for Genie, mango yellow for the main action, pale green background.
 
 ## 9. Evals
 

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ProfileDialog, SignIn } from "./Account";
 import { api, ApiError, type Cart, type Dish, type Me, onSignedOut, type Order, type PlaceResult, type Preview } from "./api";
-import { DIET_LABEL, useBackToClose, words } from "./bits";
-import { Chat } from "./Chat";
+import { DIET_LABEL, Icon, rupees, useBackToClose, words } from "./bits";
+import { GenieHero, GenieTalk, useGenie } from "./Chat";
 import { finished, Panel, type Pending, STATUS_TEXT } from "./Panel";
 import { Storefront } from "./Storefront";
 
@@ -19,7 +19,7 @@ function Shop({ me, onMe }: { me: Me; onMe: (me: Me) => void }) {
   const [toast, setToast] = useState<Toast | null>(null);
   const [busy, setBusy] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  const [sheet, setSheet] = useState<"chat" | "cart" | null>(null); // small screens only
+  const [sheet, setSheet] = useState(false); // the cart, on small screens only
   const cartChanges = useRef(0); // shows when an answer is older than the cart on screen
 
   /** Any change to the cart makes an earlier confirmation id useless, so drop it. */
@@ -172,80 +172,89 @@ function Shop({ me, onMe }: { me: Me; onMe: (me: Me) => void }) {
 
   function openCart() {
     // On a wide screen the cart is already visible, so only move the focus to it.
-    if (matchMedia("(max-width: 1080px)").matches) setSheet("cart");
+    if (matchMedia("(max-width: 1080px)").matches) setSheet(true);
     requestAnimationFrame(() => document.getElementById("panel")?.focus());
   }
 
-  // Back and Escape close the chat or the cart on small screens.
-  useBackToClose(sheet !== null, () => setSheet(null));
+  // Back and Escape close the cart on small screens.
+  useBackToClose(sheet, () => setSheet(false));
   useEffect(() => {
     if (!sheet) return;
-    const close = (e: KeyboardEvent) => e.key === "Escape" && setSheet(null);
+    const close = (e: KeyboardEvent) => e.key === "Escape" && setSheet(false);
     addEventListener("keydown", close);
     return () => removeEventListener("keydown", close);
   }, [sheet]);
 
+  const genie = useGenie({ notes, onResult, onTurnEnd, onCutOff });
   const avoided = cart?.allergens_avoided ?? me.allergens; // also what the user told Genie
   const protections = [DIET_LABEL[me.diet], ...avoided.map((a) => `no ${words(a)}`)].join(", ");
   const count = cart?.items.reduce((n, i) => n + i.quantity, 0) ?? 0;
   return (
-    <div className="shop" data-sheet={sheet ?? "none"}>
+    <div className="shop" data-sheet={sheet ? "cart" : "none"}>
       <header className="top">
         <p className="logo">twiggy</p>
         <p className="place">
+          <Icon name="pin" size={18} />
           {me.area}, {me.city}
         </p>
-        <p className="shield">Protected: {protections}</p>
+        <p className="protected">
+          <Icon name="shield" size={18} />
+          <span className="unseen">Protected: </span>
+          {protections}
+        </p>
         <button className="secondary" onClick={() => setProfileOpen(true)}>
           Profile
         </button>
       </header>
-      {sheet && <button className="backdrop" aria-label="Close" onClick={() => setSheet(null)} />}
-      <Chat
-        me={me}
-        cart={cart}
-        pending={pending}
-        notes={notes}
-        open={sheet === "chat"}
-        onResult={onResult}
-        onTurnEnd={onTurnEnd}
-        onCutOff={onCutOff}
-        onAdd={add}
-        onOpenCart={openCart}
-        onClose={() => setSheet(null)}
-      />
-      <main>
-        <Storefront me={me} avoided={avoided.join()} onAdd={add} />
-      </main>
-      <Panel
-        address={me.address_line}
-        area={`${me.area}, ${me.city}`}
-        cart={cart}
-        pending={pending}
-        order={order}
-        busy={busy}
-        onQuantity={(id, quantity) => void run(async () => changeCart(await api.setQuantity(id, quantity)))}
-        onClear={() => void run(async () => changeCart(await api.clearCart()))}
-        onStopChecking={() => void run(async () => changeCart(await api.forgetChatAllergens()))}
-        onReview={review}
-        onConfirm={() => pending && void run(async () => showPlaced(await api.place(pending.confirmationId)))}
-        onBack={() => setPending(null)}
-        onProfile={() => setProfileOpen(true)}
-        onTrack={(o) => {
-          setOrder(o);
-          document.getElementById("panel")?.scrollTo({ top: 0 });
-        }}
-        onCancel={() => order && void run(async () => setOrder(await api.cancel(order.order_id)))}
-        onDismiss={() => setOrder(null)}
-        onClose={() => setSheet(null)}
-      />
+      <GenieHero genie={genie} />
+      {sheet && <button className="backdrop" aria-label="Close" onClick={() => setSheet(false)} />}
+      <div className="columns">
+        <main>
+          <GenieTalk genie={genie} cart={cart} pending={pending} onAdd={add} />
+          <Storefront me={me} avoided={avoided.join()} onAdd={add} />
+        </main>
+        <Panel
+          address={me.address_line}
+          area={`${me.area}, ${me.city}`}
+          cart={cart}
+          pending={pending}
+          order={order}
+          busy={busy}
+          onQuantity={(id, quantity) => void run(async () => changeCart(await api.setQuantity(id, quantity)))}
+          onClear={() => void run(async () => changeCart(await api.clearCart()))}
+          onStopChecking={() => void run(async () => changeCart(await api.forgetChatAllergens()))}
+          onReview={review}
+          onConfirm={() => pending && void run(async () => showPlaced(await api.place(pending.confirmationId)))}
+          onBack={() => setPending(null)}
+          onProfile={() => setProfileOpen(true)}
+          onTrack={(o) => {
+            setOrder(o);
+            document.getElementById("panel")?.scrollTo({ top: 0 });
+          }}
+          onCancel={() => order && void run(async () => setOrder(await api.cancel(order.order_id)))}
+          onDismiss={() => setOrder(null)}
+          onClose={() => setSheet(false)}
+        />
+      </div>
       <nav className="dock" aria-label="Genie and cart">
-        <button className="primary" onClick={() => setSheet("chat")}>
-          Ask Genie
+        <button className="cartbar" onClick={openCart}>
+          <Icon name="bag" />
+          {count > 0 && cart ? (
+            <>
+              <span>
+                {count} {count === 1 ? "item" : "items"}
+              </span>
+              <span className="end">{rupees(cart.total)}</span>
+            </>
+          ) : (
+            <span>{order && !finished(order) ? "Track order" : "Cart"}</span>
+          )}
         </button>
-        <button className="secondary" onClick={openCart}>
-          {order && !finished(order) && !count ? "Track order" : `Cart (${count})`}
-        </button>
+        {genie.away && (
+          <button className="primary" onClick={genie.focus}>
+            Ask Genie
+          </button>
+        )}
       </nav>
       {toast && (
         <div className="toast" role="alert">

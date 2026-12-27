@@ -1,7 +1,7 @@
 // The live panel: cart, then confirmation, then tracking.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type Cart, type Order, type OrderStatus } from "./api";
-import { Issues, rupees, VegMark, words } from "./bits";
+import { DishPicture, Icon, Issues, rupees, VegMark, words } from "./bits";
 
 export interface Pending {
   confirmationId: string;
@@ -66,6 +66,7 @@ function Orders({ latest, onTrack }: { latest: string; onTrack: (order: Order) =
       <ul>
         {orders.map((o) => (
           <li key={o.order_id}>
+            <DishPicture name={o.items[0]?.name ?? ""} />
             <span>
               {o.restaurant}
               <small>{o.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}</small>
@@ -152,8 +153,10 @@ export function Panel(p: PanelProps) {
           <ul>
             {cart.items.map((item) => (
               <li key={item.dish_id}>
-                <VegMark type={item.veg_type} />
-                <span className="name">{item.name}</span>
+                <DishPicture name={item.name} />
+                <span className="name">
+                  <VegMark type={item.veg_type} /> {item.name}
+                </span>
                 {pending ? (
                   <span className="qty">× {item.quantity}</span>
                 ) : (
@@ -218,7 +221,10 @@ export function Panel(p: PanelProps) {
       )}
       {cart && cart.allergens_avoided.length > 0 && (
         <section className="checked">
-          <p className="shield">Checked for {cart.allergens_avoided.map(words).join(", ")}</p>
+          <p className="shield">
+            <Icon name="shield" size={18} />
+            Checked for {cart.allergens_avoided.map(words).join(", ")}
+          </p>
           {cart.chat_allergens.length > 0 && (
             <p className="muted">
               Mentioned in chat: {cart.chat_allergens.map(words).join(", ")}. This also applies to later orders.{" "}
