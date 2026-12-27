@@ -96,7 +96,7 @@ def issue_token(db: Session, user: User, kind: TokenKind, label: str = "") -> st
     }[kind]
     token = f"twg_{kind}_{secrets.token_urlsafe(32)}"
     now = datetime.now(UTC)
-    # Old tokens of this user are of no use, so do not let them pile up.
+    # Remove this user's old tokens.
     db.execute(
         delete(AccessToken).where(AccessToken.user_id == user.id, AccessToken.expires_at < now)
     )

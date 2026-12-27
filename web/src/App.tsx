@@ -83,7 +83,7 @@ function Shop({ me, onMe }: { me: Me; onMe: (me: Me) => void }) {
     void run(refresh);
   }, [run, refresh, me]);
 
-  // Live tracking: the server pushes each new status.
+  // The server pushes each new status.
   const trackedId = order && !finished(order) ? order.order_id : null;
   useEffect(() => {
     if (!trackedId) return;
@@ -99,7 +99,7 @@ function Shop({ me, onMe }: { me: Me; onMe: (me: Me) => void }) {
       source.onmessage = (event) => {
         const next = JSON.parse(event.data as string) as Order;
         setOrder(next);
-        // The first event only repeats what is already on screen.
+        // The first event repeats what is on screen.
         if (last !== null && next.status !== last) {
           setNotes((now) => [...now, `${STATUS_TEXT[next.status]}: ${next.restaurant}`]);
         }

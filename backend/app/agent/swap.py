@@ -1,8 +1,8 @@
 """A swap must bring a different dish.
 
 The menu has the same dish in several forms, such as "Masala Dosa" and "Masala Dosa (Large)", with
-different spice levels. Asked for "something less spicy", a model likes to pick another form of the
-dish that the user wants to get rid of. An instruction did not stop that, so code does.
+different spice levels. Asked for "something less spicy", the model often picked another form of the
+same dish, even when told not to.
 """
 
 import re

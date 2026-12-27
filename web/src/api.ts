@@ -119,7 +119,7 @@ export interface Step {
   ok: boolean;
   summary: string;
   error: string | null;
-  /** The dishes that this step showed to Genie. Replies saved by an older version have none. */
+  /** The dishes that this step showed to Genie. */
   dishes?: SeenDish[];
 }
 export type ChatEvent =
@@ -147,7 +147,7 @@ export class ApiError extends Error {
 }
 
 let signedOut: (byChoice: boolean) => void = () => {};
-/** Runs when the session is over, whichever part of the page finds out first. */
+/** Runs when the session ends. */
 export function onSignedOut(run: (byChoice: boolean) => void) {
   signedOut = run;
 }

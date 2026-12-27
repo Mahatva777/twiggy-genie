@@ -74,7 +74,7 @@ export function useGenie({ notes, onResult, onTurnEnd, onCutOff }: GenieProps) {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [voiceProblem, setVoiceProblem] = useState(""); // not in the log, where it would end a waiting question
-  const [ready, setReady] = useState(false); // earlier messages have been looked up
+  const [ready, setReady] = useState(false); // the chat history has loaded
   const [away, setAway] = useState(false); // the prompt has scrolled out of view
   const prompt = useRef<HTMLFormElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -89,7 +89,7 @@ export function useGenie({ notes, onResult, onTurnEnd, onCutOff }: GenieProps) {
           ...now,
         ]);
       },
-      () => {}, // an empty chat is a fine starting point
+      () => {}, // start with an empty chat
     ).finally(() => setReady(true));
   }, []);
 
@@ -106,7 +106,7 @@ export function useGenie({ notes, onResult, onTurnEnd, onCutOff }: GenieProps) {
     const observer = new IntersectionObserver(([entry]) => setAway(!entry!.isIntersecting));
     observer.observe(prompt.current);
     return () => observer.disconnect();
-  }, [ready, talking]); // the prompt moves into the chat box
+  }, [ready, talking]);
 
   const toTop = () => scrollTo({ top: 0, behavior: calm() ? "instant" : "smooth" });
 
@@ -350,7 +350,7 @@ export function GenieChat({ genie, cart, pending, ...actions }: ChatProps) {
   };
   useLayoutEffect(toEnd, [entries, sent, busy, pending]);
   useEffect(() => {
-    const observer = new ResizeObserver(toEnd); // for example when a phone is turned
+    const observer = new ResizeObserver(toEnd);
     observer.observe(log.current!);
     return () => observer.disconnect();
   }, []);
