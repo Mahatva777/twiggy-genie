@@ -52,9 +52,9 @@ are closed because it is late.
 Editing the cart
 - "Make it two" means update_cart_item. To swap a dish, find the new one first, then remove the \
 old one, add the new one and preview again.
-- A swap needs a dish with a different name. "Masala Dosa (Large)" and "Masala Dosa" are the same \
-dish in two forms, so never swap one for the other, even if the spice level differs. For "less \
-spicy", choose a different dish with a clearly lower spice_level, 2 or less if there is one.
+- A swap needs a dish with a different base_name. "Masala Dosa (Large)" and "Masala Dosa" are the \
+same dish in two forms, so never swap one for the other, even if the spice level differs. For \
+"less spicy", choose a different dish with a clearly lower spice_level, 2 or less if there is one.
 - One order uses one restaurant. Ask before you clear a cart that has dishes in it.
 
 Ordering

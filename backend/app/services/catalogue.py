@@ -8,7 +8,7 @@ from typing import Literal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.domain.food import diet_allows, matching_allergens, normalise_allergens
+from app.domain.food import base_name, diet_allows, matching_allergens, normalise_allergens
 from app.domain.geo import travel_minutes
 from app.domain.words import (
     OTHER_NAMES,
@@ -107,6 +107,7 @@ def _dish_fields(dish: Dish, travel: int | None) -> dict:
     return {
         "id": dish.id,
         "name": dish.name,
+        "base_name": base_name(dish.name),
         "price": dish.price,
         "veg_type": dish.veg_type,
         "jain_friendly": dish.jain_friendly,
@@ -127,7 +128,7 @@ def _is_food_word(db: Session, word: str) -> bool:
         names = [*db.scalars(select(Dish.name).distinct())]
         names += db.scalars(select(Restaurant.cuisine).distinct())
         # Added in one step, because another request may be reading.
-        _food_words.update({w for name in names for w in split_words(name.split(" (")[0])})
+        _food_words.update({w for name in names for w in split_words(base_name(name))})
     return word in OTHER_NAMES or any(w.startswith(word) for w in _food_words)
 
 
@@ -184,10 +185,19 @@ def _alternatives(
     ]
     picked: dict[str, tuple[Dish, Restaurant]] = {}
     for dish, r in sorted(fitting, key=closeness):
-        picked.setdefault(dish.name.split(" (")[0], (dish, r))
+        picked.setdefault(base_name(dish.name), (dish, r))
         if len(picked) == 3:
             break
     return list(picked.values())
+
+
+def _varied(pairs: list[tuple[Dish, Restaurant]], most: int = 3) -> list[tuple[Dish, Restaurant]]:
+    """The best form of each dish first. Otherwise three forms of one dish could hide the rest."""
+    best: dict[str, tuple[Dish, Restaurant]] = {}
+    for pair in pairs:
+        best.setdefault(base_name(pair[0].name), pair)
+    others = [p for p in pairs if p not in best.values()]
+    return [*best.values(), *others][:most]
 
 
 def _explain_empty(
@@ -292,7 +302,7 @@ def search(db: Session, user: User, f: SearchFilters) -> SearchResult:
         results=[
             RestaurantHit(
                 restaurant=restaurant_info(pairs[0][1]),
-                dishes=[DishInfo(**_dish_fields(d, travel[r.id])) for d, r in pairs[:3]],
+                dishes=[DishInfo(**_dish_fields(d, travel[r.id])) for d, r in _varied(pairs)],
             )
             for pairs in list(grouped.values())[: f.limit]
         ],

@@ -7,6 +7,8 @@ same dish, even when told not to.
 
 import re
 
+from app.domain.food import base_name
+
 _SWAP = re.compile(r"\b(?:swap|replace|switch|exchange|instead|badal\w*)\b|बदल", re.I)
 # Here the user may well want another form of the same dish.
 _ANOTHER_FORM = re.compile(
@@ -14,15 +16,19 @@ _ANOTHER_FORM = re.compile(
 )
 
 
-def plain_name(dish: str) -> str:
-    return dish.split(" (")[0].strip().lower()
+def swap_block_reason(
+    message: str, dish_id: str, name: str, in_cart: dict[str, str], removed: bool = False
+) -> str | None:
+    """Why this dish must not be added now, or None. `in_cart` is id and name before the message.
 
-
-def swap_block_reason(message: str, dish_id: str, name: str, in_cart: dict[str, str]) -> str | None:
-    """Why this dish must not be added now, or None. `in_cart` is id and name before the message."""
-    if not _SWAP.search(message) or _ANOTHER_FORM.search(message) or dish_id in in_cart:
+    `removed`: a form of this dish, from the same restaurant, was taken out in this turn. That is a
+    swap whatever words the user chose, for example "change it to something milder".
+    """
+    if not (removed or _SWAP.search(message)):
         return None
-    if plain_name(name) not in {plain_name(old) for old in in_cart.values()}:
+    if _ANOTHER_FORM.search(message) or dish_id in in_cart:
+        return None
+    if base_name(name).lower() not in {base_name(old).lower() for old in in_cart.values()}:
         return None
     return (
         f"SAME_DISH: The user asked for something else, and {name} is only another form of the "

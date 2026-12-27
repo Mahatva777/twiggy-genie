@@ -225,6 +225,11 @@ def matching_allergens(dish: DishLike, allergens: Iterable[str]) -> list[str]:
     return sorted(hits)
 
 
+def base_name(name: str) -> str:
+    """The dish itself: "Masala Dosa (Large)" and "Masala Dosa" are two forms of one dish."""
+    return name.split(" (")[0].strip()
+
+
 def diet_allows(diet: str, dish: DishLike) -> bool:
     if diet == "nonveg":
         return True

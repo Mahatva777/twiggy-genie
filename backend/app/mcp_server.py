@@ -12,7 +12,7 @@ from mcp.server.auth.provider import AccessToken
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp_types import ToolAnnotations
-from pydantic import Field
+from pydantic import Field, ValidationError
 from sqlalchemy.exc import DataError
 from sqlalchemy.orm import Session
 
@@ -122,13 +122,14 @@ _SAME_AS: dict[str, dict[str, str]] = {
         **_AVOID, "q": "query", "dish": "query", "veg": "veg_only", "is_veg": "veg_only",
         "vegetarian": "veg_only", "price_max": "max_price", "rating": "min_rating",
         "max_eta": "max_eta_minutes", "max_eta_min": "max_eta_minutes",
-        "max_delivery_minutes": "max_eta_minutes",
+        "max_delivery_minutes": "max_eta_minutes", "budget": "max_price",
+        "max_budget": "max_price",
     },
     "get_menu": {"id": "restaurant_id"},
     "add_to_cart": {**_AVOID, "item_id": "dish_id", "qty": "quantity"},
     "update_cart_item": {"item_id": "dish_id", "qty": "quantity"},
-    "preview_order": _AVOID,
-    "place_order": {"confirmationId": "confirmation_id"},
+    "preview_order": {**_AVOID, "budget": "max_total", "max_budget": "max_total"},
+    "place_order": {"id": "confirmation_id"},
     "track_order": {"id": "order_id"},
     "cancel_order": {"id": "order_id"},
 }  # fmt: skip
@@ -164,6 +165,10 @@ async def _understand_extras(name: str, given: dict[str, Any], known: set[str]) 
     result, and the caller refuses it.
     """
     args = {k: v for k, v in given.items() if k in known or v is not None}
+    for other in [k for k in args if k not in known]:  # restaurantId, max-total
+        plain = re.sub(r"(?<=[a-z0-9])(?=[A-Z])|-", "_", other).lower()
+        if plain not in args:
+            args[plain] = args.pop(other)
     for other, real in _SAME_AS.get(name, {}).items():
         if other in args and args.get(real) is None:
             args[real] = args.pop(other)
@@ -182,6 +187,8 @@ async def _understand_extras(name: str, given: dict[str, Any], known: set[str]) 
             args["query"] = f"jain {args.get('query') or ''}".strip()
             del args["diet"]
         elif diet in ("nonveg", "nonvegetarian"):  # allows everything, so there is nothing to add
+            del args["diet"]
+        elif await _as_user(lambda _, user: user.diet) == diet:  # applied already
             del args["diet"]
     if name == "add_to_cart" and "restaurant_id" in args:
         restaurant_id = args.pop("restaurant_id")
@@ -206,7 +213,15 @@ class StrictServer(MCPServer):
                 f"UNKNOWN_ARGUMENT: {name} has no argument {', '.join(unknown)}. "
                 f"It accepts: {', '.join(known[name]) or 'nothing'}."
             )
-        return await super().call_tool(name, arguments, context)
+        try:
+            return await super().call_tool(name, arguments, context)
+        except ToolError as exc:
+            if not isinstance(exc.__cause__, ValidationError):
+                raise
+            wrong = "; ".join(
+                f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.__cause__.errors()
+            )
+            raise ToolError(f"INVALID_ARGUMENT: {name}: {wrong}.") from exc
 
 
 def build_mcp() -> MCPServer:

@@ -31,6 +31,7 @@ from app.agent.swap import swap_block_reason
 from app.agent.trace import describe, dishes_seen
 from app.config import get_settings
 from app.db import new_session
+from app.domain.food import base_name
 from app.errors import AppError
 from app.models import ChatMessage, Conversation, Dish, User
 from app.services import carts, orders, users
@@ -60,6 +61,8 @@ class _State:
     history: list[dict[str, Any]]
     confirmations: dict[str, int]
     in_cart: dict[str, str]  # id and name of each dish before this turn
+    cart_restaurant: str | None = None  # its id, before this turn
+    removed: set[str] = field(default_factory=set)  # base names of dishes taken out in this turn
     latest: tuple[str, str] | None = None  # id and status of the latest order before this turn
     in_order_step: bool = False  # an order step has started and its answer is not here yet
     settled: int = 0  # length of the history in which every tool call has its result
@@ -101,6 +104,7 @@ def _load(user_id: str, conversation_id: str, model: ChatModel, message: str) ->
             history=list(conversation.history),
             confirmations=dict(conversation.confirmations),
             in_cart={i.dish_id: i.name for i in cart.items},
+            cart_restaurant=cart.restaurant.id if cart.restaurant else None,
             latest=(latest.order_id, latest.status) if latest else None,
         )
 
@@ -161,10 +165,10 @@ def _done(name: str, data: dict[str, Any] | None) -> str | None:
     return None
 
 
-def _dish_name(dish_id: str) -> str:
+def _dish_and_place(dish_id: str) -> tuple[str, str | None]:
     with new_session() as db:
         dish = db.get(Dish, dish_id)
-        return dish.name if dish else ""
+        return (dish.name, dish.restaurant_id) if dish else ("", None)
 
 
 def _offer_key(cart: dict[str, Any]) -> str:
@@ -210,8 +214,9 @@ async def _run_tool(
 
     if call.name == "add_to_cart" and state.in_cart:
         dish_id = str(call.args.get("dish_id", "")).strip().upper()
-        name = await anyio.to_thread.run_sync(_dish_name, dish_id)
-        if blocked := swap_block_reason(message, dish_id, name, state.in_cart):
+        name, place = await anyio.to_thread.run_sync(_dish_and_place, dish_id)
+        removed = place == state.cart_restaurant and base_name(name) in state.removed
+        if blocked := swap_block_reason(message, dish_id, name, state.in_cart, removed):
             return ToolOutput(call, blocked, is_error=True), None
 
     state.in_order_step = call.name in ("place_order", "cancel_order")
@@ -225,6 +230,9 @@ async def _run_tool(
         return ToolOutput(call, text, is_error=True), None
 
     data = result.structured_content
+    if call.name in ("update_cart_item", "clear_cart"):
+        left = {i["dish_id"] for i in data["items"]}
+        state.removed |= {base_name(n) for i, n in state.in_cart.items() if i not in left}
     if data.get("confirmation_id"):  # from preview_order, or a second confirmation
         asked_in = state.turn
         if call.name == "preview_order":

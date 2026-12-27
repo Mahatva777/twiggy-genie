@@ -25,6 +25,10 @@ class RestaurantInfo(BaseModel):
 class DishInfo(BaseModel):
     id: str
     name: str
+    base_name: str = Field(
+        description="The name without its form, such as (Large). Two dishes with the same "
+        "base_name are the same dish, so one is no replacement for the other"
+    )
     price: int = Field(description="Rupees")
     veg_type: Literal["veg", "egg", "nonveg"]
     jain_friendly: bool
