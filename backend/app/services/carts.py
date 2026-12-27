@@ -5,7 +5,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, selectinload
 
 from app.config import get_settings
-from app.domain.food import normalise_allergens, unverified_allergens
+from app.domain.food import guessed_allergens, normalise_allergens, unverified_allergens
 from app.errors import AppError
 from app.models import Cart, CartItem, Dish, User
 from app.schemas import CartLine, CartView, Issue
@@ -75,7 +75,17 @@ def cart_view(user: User, cart: Cart) -> CartView:
                 message=f"Orders above ₹{limit:,} need two confirmations.",
             )
         )
-    unknown = unverified_allergens(allergens)
+    guesses = {n: g for n in unverified_allergens(allergens) if (g := guessed_allergens(n))}
+    for name, guess in guesses.items() if cart.items else ():
+        read_as = " and ".join(a.replace("_", " ") for a in guess)
+        warnings.append(
+            Issue(
+                code="ALLERGEN_GUESSED",
+                message=f"Twiggy read the allergy {name.replace('_', ' ')!r} as {read_as}. "
+                "Please check that this is right.",
+            )
+        )
+    unknown = [n for n in unverified_allergens(allergens) if n not in guesses]
     if cart.items and unknown:
         warnings.append(
             Issue(

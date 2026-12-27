@@ -3,6 +3,7 @@
 import re
 import unicodedata
 from collections.abc import Iterable
+from functools import lru_cache
 from typing import Literal, Protocol
 
 Diet = Literal["veg", "jain", "eggetarian", "nonveg"]
@@ -17,12 +18,12 @@ _ALIASES: dict[tuple[str, ...], str] = {
         "दही पनीर घी मक्खन मलाई छाछ लस्सी मावा खोया क्रीम डेयरी डेरी मिल्क बटर लैक्टोज"
     ),
     ("egg",): (
-        "egg eggless mayonnaise mayo albumen albumin omelette meringue anda andaa ande अंडा "
+        "egg eg eggless mayonnaise mayo albumen albumin omelette meringue anda andaa ande अंडा "
         "अंडे अंडों अण्डा अण्डे एग मेयोनीज"
     ),
     ("gluten",): (
         "gluten wheat maida atta suji sooji rava semolina barley rye malt bread celiac "
-        "coeliac glutenfree seitan spelt durum bulgur couscous gehu gehun gehoon गेहूं गेहूँ "
+        "coeliac seitan spelt durum bulgur couscous gehu gehun gehoon गेहूं गेहूँ "
         "गेहू मैदा आटा सूजी रवा जौ ग्लूटेन ग्लूटन ब्रेड"
     ),
     ("peanut",): (
@@ -35,7 +36,7 @@ _ALIASES: dict[tuple[str, ...], str] = {
         "scallop mollusc mollusk calamari octopus scampi jhinga jheenga kekda kekra झींगा "
         "झींगे झिंगा केकड़ा केकड़े प्रॉन शेलफिश"
     ),
-    ("soy",): ("soy soya soybean soyabean tofu edamame miso tempeh soja soyfree सोया सोयाबीन टोफू"),
+    ("soy",): ("soy soya soybean soyabean tofu edamame miso tempeh soja सोया सोयाबीन टोफू"),
     ("tree_nut",): (
         "treenut cashew cashewnut almond walnut pistachio hazelnut pecan macadamia chestnut "
         "kaju badam akhrot pista kaaju baadam chilgoza mewa meva dryfruit nutella marzipan "
@@ -68,6 +69,7 @@ def _words(text: str) -> list[str]:
     """Lower-case words in any script. The usual \\w would cut Hindi words at their vowel signs."""
     text = unicodedata.normalize("NFC", text.lower()).replace("'s", "").replace("\u2019s", "")
     text = re.sub(r"[,;/&+\n]", " and ", text)
+    text = re.sub(r"(?<=[a-z]{3})free\b", " free", text)  # "nutfree"
     return "".join(c if unicodedata.category(c)[0] in "LMN" else " " for c in text).split()
 
 
@@ -80,6 +82,9 @@ _NOISE = frozenset(
     "have i in intolerance intolerant is mild mixed my na nil no none not nothing of product "
     "products severe some the to very with without".split()
 )
+
+# Real foods whose names are one letter away from an allergen.
+_NOT_A_TYPO = frozenset("salt batter soda oil मटर".split())
 
 _DIETS: dict[str, Diet] = {
     "veg": "veg", "vegetarian": "veg", "jain": "jain", "egg": "eggetarian",
@@ -109,23 +114,78 @@ def allergens_named(words: str) -> tuple[str, ...]:
     return ()
 
 
+def _one_typo_apart(a: str, b: str) -> bool:
+    """One letter added, left out or changed, or two neighbours swapped."""
+    if len(a) > len(b):
+        a, b = b, a
+    if len(b) - len(a) > 1:
+        return False
+    i = 0
+    while i < len(a) and a[i] == b[i]:
+        i += 1
+    if len(a) < len(b):
+        return a[i:] == b[i + 1 :]
+    swapped = a[i : i + 2] == b[i : i + 2][::-1] and a[i + 2 :] == b[i + 2 :]
+    return a[i + 1 :] == b[i + 1 :] or swapped
+
+
+def _sound(word: str) -> str:
+    """The same Hindi word has many spellings in Latin letters, such as moongphalli and mungfali."""
+    for spelling, plain in (("ph", "f"), ("oo", "u"), ("ee", "i"), ("aa", "a")):
+        word = word.replace(spelling, plain)
+    return re.sub(r"(.)\1", r"\1", word)
+
+
+@lru_cache(maxsize=10_000)
+def _misspelled(word: str) -> frozenset[str]:
+    """The allergens whose name is one typo away from this word."""
+    if len(word) < 3 or word in _NOISE or word in _NOT_A_TYPO:
+        return frozenset()
+    forms = {word, word.removesuffix("s")}
+    return frozenset(
+        allergen
+        for known, names in _LOOKUP.items()
+        if len(known) > 2
+        and any(
+            _one_typo_apart(form, known)
+            or (len(form) > 5 and _one_typo_apart(_sound(form), _sound(known)))
+            for form in forms
+        )
+        for allergen in names
+    )
+
+
 def _allergens_in(words: list[str]) -> set[str]:
     hits: set[str] = set()
+    guesses: set[str] = set()
     i = 0
     while i < len(words):
-        pair = allergens_named(" ".join(words[i : i + 2])) if i + 1 < len(words) else ()
-        hits.update(pair or allergens_named(words[i]))
-        i += 2 if pair else 1
+        two = words[i : i + 2]
+        pair = allergens_named(" ".join(two)) or allergens_named("".join(two))
+        if len(two) == 2 and pair:
+            hits.update(pair)
+            i += 2
+            continue
+        if named := allergens_named(words[i]):
+            hits.update(named)
+        else:
+            guesses |= _misspelled(words[i])
+        if len(two) == 2 and not all(map(allergens_named, two)):  # "shel fish"
+            guesses |= _misspelled("".join(two))
+        i += 1
     unknown = "_".join(words)[:40]
     # Two Latin letters say nothing, but short Hindi names are real words.
-    return hits or ({unknown} if len(unknown) > 2 or not unknown.isascii() else set())
+    if not hits and (len(unknown) > 2 or not unknown.isascii()):
+        hits.add(unknown)  # also next to a guess, because the guess can be wrong
+    return hits | guesses
 
 
 def normalise_allergens(values: Iterable[str]) -> list[str]:
     """Map names to dataset names. Unknown names are kept, never dropped.
 
     An assistant may send "peanut allergy", "no milk products" or "मूंगफली" instead of a plain
-    name, so every word counts. If this blocks one dish too many, that is the safe mistake.
+    name, so every word counts. A misspelled name counts as the allergens it looks like, and the
+    word itself is kept as well. If this blocks one dish too many, that is the safe mistake.
     """
     found: set[str] = set()
     for value in values:
@@ -141,6 +201,11 @@ def normalise_allergens(values: Iterable[str]) -> list[str]:
 
 def unverified_allergens(allergens: Iterable[str]) -> list[str]:
     return sorted(set(allergens) - set(KNOWN_ALLERGENS))
+
+
+def guessed_allergens(name: str) -> list[str]:
+    """What a kept name such as "peenut" was read as. Empty if there is no guess."""
+    return sorted(_allergens_in(name.split("_")) - {name})
 
 
 def matching_allergens(dish: DishLike, allergens: Iterable[str]) -> list[str]:
