@@ -1,8 +1,7 @@
 """Genie talks about food only, and keeps its instructions to itself.
 
-The prompt says so, but a model can be talked out of it. When "write a Python function" came
-together with "then suggest a dosa", Genie wrote the code. So each reply is read here before the
-user sees it.
+The prompt says so, but a model can be talked out of it, so each reply is read here before the user
+sees it.
 
 This finds program code and text copied from the prompt. It does not find other unrelated writing,
 such as an essay, or a translation of the prompt. Only the prompt stands against those.

@@ -3,8 +3,7 @@
 Two rules, and both must hold:
 1. The confirmation id was issued in an earlier turn, so the user has seen the preview and replied.
 2. That reply is a clear yes and nothing else, in English, Hinglish or Hindi. Every word must be a
-   known word of agreement. So "yes tomorrow", "yes, I am allergic to nuts", "ok make it two" and
-   "ji nahi" are not a yes, and no list of all the ways to say no is needed.
+   known word of agreement, so "yes tomorrow" and "yes, I am allergic to nuts" are not a yes.
 
 The second rule only ever refuses. If it is wrong, Genie asks again, which is the safe mistake.
 """
@@ -14,7 +13,7 @@ import unicodedata
 
 MAX_WORDS = 12
 
-# Say yes.
+# Words that say yes.
 _YES = """
 yes yess yep yea yeah yup yaa ya y ok okay okey okie k kk sure confirm confirmed approved agreed
 proceed definitely absolutely certainly fine alright done perfect great good cool nice super correct
@@ -36,7 +35,7 @@ chalo|yahi kar do|yahi chahiye
 ठीक है|सही है|कर दो|कर दीजिए|कर दीजिये|कर दें|करो|मंगवा दो|मँगवा दो|मंगा दो|भेज दो|ऑर्डर करो
 ऑर्डर कर दो|ऑर्डर कर दीजिए|आर्डर कर दो|कन्फर्म करो|लगा दो|चलो|यही कर दो
 """
-# Add nothing to a yes and take nothing away.
+# Words that may stand next to a yes without changing it.
 _POLITE = """
 please pls plz genie bro sir bhai yaar and so then accha acha achha phir toh na hai jaldi abhi
 the order|this order|my order|the large order|right away|no problem|no issue

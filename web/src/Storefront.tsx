@@ -3,7 +3,7 @@ import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { api, type Dish, type Me, type Menu, type MenuDish, type SearchResult } from "./api";
 import { DishFacts, DishPicture, Icon, rupees, useBackToClose, VegMark, words } from "./bits";
 
-// Each cuisine with a dish that stands for it. All of these are vegetarian, because everyone sees them.
+// Each cuisine with a vegetarian dish as its picture.
 const CUISINES = [
   ["South Indian", "Idli Sambar"],
   ["North Indian", "Dal Makhani"],
@@ -111,12 +111,12 @@ export function Storefront({ me, avoided, onAdd }: { me: Me; avoided: string; on
   const [cuisine, setCuisine] = useState("");
   const [quick, setQuick] = useState<string[]>([]);
   const [result, setResult] = useState<SearchResult | null>(null);
-  const [nearby, setNearby] = useState<string[]>([]); // cuisines with something for this user, as not every city has all
+  const [nearby, setNearby] = useState<string[]>([]); // cuisines with results for this user
   const [error, setError] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const query = useDeferredValue(text.trim());
 
-  // A new city can lack the chosen cuisine, and then its button would be gone.
+  // A new city may not have the chosen cuisine.
   useEffect(() => setCuisine(""), [me]);
 
   useEffect(() => {

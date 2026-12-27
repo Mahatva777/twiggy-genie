@@ -260,7 +260,7 @@ async def _loop(
                     continue
                 said += piece
                 if blocked := off_limits(said):
-                    break  # the rest would only cost money
+                    break
         if blocked:
             log.warning("reply stopped: %s", blocked)
             # What was refused stays out of the history, and so do the tool calls that came with it.
@@ -281,7 +281,7 @@ async def _loop(
             return
 
         outputs = []
-        for index, call in enumerate(reply.calls):  # in order, because cart changes depend on it
+        for index, call in enumerate(reply.calls):  # one by one: cart changes depend on the order
             step_id = f"{len(state.history)}-{index}"
             await emit({"type": "tool_start", "id": step_id, "name": call.name})
             output, data = await _run_tool(mcp, call, state, message)

@@ -93,7 +93,7 @@ code { font-size: 0.85rem; overflow-wrap: anywhere; }
 .dish.blocked { grid-template-columns: 76px 1fr auto; }
 .dish.blocked .picture { filter: grayscale(1); opacity: 0.6; }
 
-/* The banana leaf green panel, used for Genie and for the sign-in page */
+/* Green panel: Genie and sign in */
 .hero, .pitch { position: relative; overflow: hidden; border-radius: 40px; background: var(--leaf); color: #fff; }
 .hero :focus-visible, .pitch :focus-visible { outline-color: var(--mango); }
 .hero > :not(.plate), .pitch > :not(.plate) { position: relative; }

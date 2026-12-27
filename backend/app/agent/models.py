@@ -285,7 +285,7 @@ class GeminiModel:
 
 
 # US dollars per million tokens: (input, cache read, cache write, output).
-# Checked on 2026-12-25. Google doubles the gemini-3.8-flash price on 2027-01-01.
+# Checked on 2026-12-25.
 PRICES = {
     "claude-haiku-5-5": (0.10, 0.01, 0.125, 0.50),
     "claude-sonnet-5-6": (2.00, 0.10, 2.50, 10.00),

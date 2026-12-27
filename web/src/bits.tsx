@@ -1,4 +1,4 @@
-// Small shared pieces.
+// Components that several screens share.
 import { Fragment, type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import type { Dish, Issue } from "./api";
 
