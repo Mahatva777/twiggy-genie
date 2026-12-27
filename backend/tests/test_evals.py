@@ -225,7 +225,7 @@ def test_uninvited_substitute_for_an_allergy_is_found():
     ],
 )
 def test_the_readme_shows_the_score_of_each_saved_run(file, score):
-    assert rescore(RESULTS / file)[0] == score
+    assert rescore(RESULTS / file)[0][:4] == score
     readme = (RESULTS.parents[2] / "README.md").read_text("utf-8")
     assert "| {} of {} | {} of {} |".format(*score) in readme
 
@@ -265,7 +265,7 @@ def saved_rows(path):
 def test_a_crash_in_one_case_does_not_end_the_run(monkeypatch, tmp_path):
     play_cases(monkeypatch, tmp_path, lambda c: KeyError("x") if c.id == "20" else None)
     rows = saved_rows(tmp_path / "offline.json")
-    assert len(rows) == 48
+    assert len(rows) == 58
     assert rows["20"]["status"] == "fail" and "crashed: KeyError" in rows["20"]["problems"][0]
     assert rows["20"]["turns"][0]["genie"] == "That is not available."  # the evidence is kept
 
@@ -278,7 +278,7 @@ def test_a_busy_provider_leaves_the_published_result_alone(monkeypatch, tmp_path
     assert saved_rows(tmp_path / "offline.partial.json")["15"]["status"] == "not run"
 
     play_cases(monkeypatch, tmp_path, lambda c: None, "--resume")
-    assert len(saved_rows(tmp_path / "offline.json")) == 48
+    assert len(saved_rows(tmp_path / "offline.json")) == 58
     assert not (tmp_path / "offline.partial.json").exists()
 
 

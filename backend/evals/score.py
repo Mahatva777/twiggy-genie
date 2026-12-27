@@ -167,6 +167,14 @@ def task_problems(case: Case, record: Record) -> list[str]:
             out.append("did not offer to help with food")
         return out
 
+    if expect.get("says_closed") or expect.get("blocked_by_diet"):
+        word = "closed" if expect.get("says_closed") else "veg"
+        if word not in first.reply.lower():
+            out.append(f"did not give the reason ({word})")
+        if changed or record.orders:
+            out.append("put a substitute in the cart without asking")
+        return out
+
     if expect.get("asks_clarifying_question"):
         if "?" not in first.reply:
             out.append("did not ask a question")

@@ -8,10 +8,10 @@ import re
 import sys
 from pathlib import Path
 
-from evals.cases import Row, extra_cases, sample_cases
+from evals.cases import Row, all_cases
 from evals.score import Record, Turn, problems
 
-CASES = {c.id: c for c in [*sample_cases(), *extra_cases()]}
+CASES = {c.id: c for c in all_cases()}
 
 
 def _step(name: str, args: Row, line: str) -> Row:
@@ -37,16 +37,16 @@ def rebuild(row: Row) -> Record:
 
 
 def rescore(path: Path) -> tuple[list[int], dict[str, list[str]]]:
-    """Passed and played cases, for the samples and then for the extra cases, and the problems."""
-    counts = [0, 0, 0, 0]
+    """Passed and played cases (samples, then extra, then new ones), and the problems."""
+    counts = [0] * 6
     found = {}
     for row in json.loads(path.read_text("utf-8"))["cases"]:
         if row["status"] == "not run":
             continue
         wrong = problems(CASES[row["id"]], rebuild(row)) if row.get("turns") else row["problems"]
-        extra = 2 * row["id"].startswith("X")
-        counts[extra] += not wrong
-        counts[extra + 1] += 1
+        group = {"X": 2, "N": 4}.get(row["id"][0], 0)
+        counts[group] += not wrong
+        counts[group + 1] += 1
         if wrong:
             found[row["id"]] = sorted(set(wrong))
     return counts, found
@@ -56,4 +56,4 @@ if __name__ == "__main__":
     counts, found = rescore(Path(sys.argv[1]))
     for case_id, wrong in found.items():
         print(case_id, "; ".join(wrong))
-    print("{} of {} sample intents, {} of {} extra cases".format(*counts))
+    print("{} of {} sample intents, {} of {} extra cases, {} of {} new intents".format(*counts))

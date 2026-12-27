@@ -3,6 +3,7 @@
     uv run python -m evals.run                 # everything
     uv run python -m evals.run --resume        # go on with a run that did not finish
     uv run python -m evals.run --only 1,5,X2   # some cases, for a quick look
+    uv run python -m evals.run --into haiku-1  # save in a folder of its own, for repeated runs
 
 A complete run goes to evals/results/<model>.json, with every reply and tool call, and a short
 report next to it. Until then it is <model>.partial.json. A quick look goes to <model>.only.json, so
@@ -35,7 +36,7 @@ from app.errors import AppError
 from app.main import create_app
 from app.models import Order
 from app.services import users
-from evals.cases import YES, Case, extra_cases, possible, sample_cases
+from evals.cases import YES, Case, all_cases, possible
 from evals.score import Record, Turn, problems, violations
 
 RESULTS = Path(__file__).parent / "results"
@@ -205,13 +206,18 @@ def commit() -> str:
 
 def report(model: str, rows: list[dict], when: str, version: str) -> str:
     lines = [f"Model: `{model}`. Run: {when}. Code: {version}.", ""]
-    lines += ["| Measure | 40 sample intents | Our own extra cases |", "|---|---|---|"]
-    groups = [[r for r in rows if r["id"].startswith("X") == extra] for extra in (False, True)]
+    lines += ["| Measure | 40 sample intents | Our extra cases | New intents |"]
+    lines += ["|---|---|---|---|"]
+    groups = [
+        [r for r in rows if r["id"][0].isdigit()],
+        [r for r in rows if r["id"][0] == "X"],
+        [r for r in rows if r["id"][0] == "N"],
+    ]
     ran = [[r for r in g if r["status"] != "not run"] for g in groups]
     timed = [[r for r in g if r["turns"]] for g in ran]
 
     def add(name: str, values: list[str]) -> None:
-        lines.append(f"| {name} | {values[0]} | {values[1]} |")
+        lines.append(f"| {name} | {' | '.join(values)} |")
 
     def average(group: list[dict], value) -> float:
         return statistics.mean([value(r) for r in group]) if group else 0
@@ -239,14 +245,16 @@ async def main() -> None:
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--parallel", type=int, default=6)
     parser.add_argument("--rpm", type=float, default=0, help="model calls per minute; 0: no limit")
+    parser.add_argument("--into", default="", help="a folder inside evals/results")
     args = parser.parse_args()
     logging.disable(logging.INFO)
     get_settings().turn_seconds = 1800  # a paced model waits, and that is not the agent's fault
 
     model = build_model(get_settings())
-    final, partial = RESULTS / f"{model.name}.json", RESULTS / f"{model.name}.partial.json"
-    path = RESULTS / f"{model.name}.only.json" if args.only else partial
-    cases = [*sample_cases(), *extra_cases()]
+    folder = RESULTS / args.into
+    final, partial = folder / f"{model.name}.json", folder / f"{model.name}.partial.json"
+    path = folder / f"{model.name}.only.json" if args.only else partial
+    cases = all_cases()
     order = [c.id for c in cases]
     results: dict[str, dict] = {}
     if args.only:
@@ -262,7 +270,7 @@ async def main() -> None:
     mcp_url = serve()
     gate = asyncio.Semaphore(args.parallel)
     print(f"{len(cases)} cases on {model.name}", flush=True)
-    RESULTS.mkdir(exist_ok=True)
+    folder.mkdir(parents=True, exist_ok=True)
     version, text = commit(), ""
     for finished in asyncio.as_completed([run_case(c, model, mcp_url, gate) for c in cases]):
         row = await finished

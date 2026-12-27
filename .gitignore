@@ -26,3 +26,8 @@ backend/evals/results/*.partial.*
 
 # local tool settings
 .claude/
+
+# test output
+.coverage
+web/test-results/
+web/playwright-report/

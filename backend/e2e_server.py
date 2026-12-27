@@ -48,7 +48,10 @@ class ScriptedModel:
         said = last["text"].lower().splitlines()[-1]
         if said.startswith("yes"):
             shown = next(m for m in reversed(history) if m.get("tool") == "preview_order")
-            call = ("place_order", {"confirmation_id": json.loads(shown["text"])["confirmation_id"]})
+            call = (
+                "place_order",
+                {"confirmation_id": json.loads(shown["text"])["confirmation_id"]},
+            )
         elif "order" in said:
             call = ("preview_order", {})
         else:
