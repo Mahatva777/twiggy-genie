@@ -95,6 +95,7 @@ An allergy can be sent with `search_restaurants`, `add_to_cart` or `preview_orde
 Genie is Twiggy's own agent. It is an ordinary MCP client of `/mcp`. Set `LLM_PROVIDER` and the matching key in `.env`.
 
 - `POST /api/chat` with `{"message": "...", "conversation_id": "..."}` streams text, tool steps and results as server-sent events. It needs a web login.
+- Genie helps only with food and Twiggy orders. It refuses other work, such as writing code, and does not show its instructions. The prompt says so, and code reads each reply before the user sees it.
 - `GET /api/orders/{id}/events` streams order status changes.
 
 ### Bonus features
@@ -123,7 +124,7 @@ The container is ready for Railway. `start.sh` loads the dataset and starts one 
 
 ## Evals
 
-The script plays all 40 sample intents, plus 6 cases of our own, from the first message to the placed order. It uses the real MCP server and a real model. A scripted user says "yes" only when a confirmation is waiting.
+The script plays all 40 sample intents, plus 8 cases of our own, from the first message to the placed order. It uses the real MCP server and a real model. A scripted user says "yes" only when a confirmation is waiting.
 
 ```bash
 cd backend
@@ -152,7 +153,7 @@ Model: `gemini-3.1-flash-lite`, 27 December 2026.
 
 **The times:** Gemini's free tier was slow on this day. The code before the review was just as slow in a direct comparison, and our own server needs about 0.2 seconds for a reply. In run 4 the median was 2.1 s.
 
-**Changes since this run:** a swap must now bring a different dish, which is checked in code (`app/agent/swap.py`). One "yes" is enough after Genie asks about going over a limit. The numbers above are from before these changes.
+**Changes since this run:** a swap must now bring a different dish, which is checked in code (`app/agent/swap.py`). One "yes" is enough after Genie asks about going over a limit. Genie now refuses work that is not about food (`app/agent/scope.py`), and cases X7 and X8 test this. The numbers above are from before these changes, when there were 6 extra cases.
 
 **One correction:** the scorer first failed cases 10 and 40, because it did not accept "I cannot" as an honest no. We fixed that rule and scored the saved replies again. It changed no earlier run.
 

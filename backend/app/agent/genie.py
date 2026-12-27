@@ -1,7 +1,8 @@
 """The agent loop: model -> tools -> model, until the model has nothing left to call.
 
-Genie is an ordinary MCP client. The only thing it adds is one check in code: place_order runs
-only after the user has replied to the preview (see consent.py).
+Genie is an ordinary MCP client. It adds its own checks in code. The main one is that place_order
+runs only after the user has replied to the preview (see consent.py). A swap must bring a different
+dish (swap.py), and a reply must stay on food (scope.py).
 """
 
 import hashlib
@@ -9,6 +10,7 @@ import json
 import logging
 import time
 from collections.abc import Awaitable, Callable
+from contextlib import aclosing
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -24,6 +26,7 @@ from app.agent.consent import order_block_reason, refuses_consent
 from app.agent.language import reply_language
 from app.agent.models import ChatModel, Reply, ToolCall, ToolOutput, ToolSpec, Usage
 from app.agent.prompt import SYSTEM, turn_context
+from app.agent.scope import off_limits, refusal
 from app.agent.swap import swap_block_reason
 from app.agent.trace import describe
 from app.config import get_settings
@@ -51,6 +54,7 @@ class TurnResult:
 @dataclass
 class _State:
     context: str
+    language: str
     token: str
     turn: int
     history: list[dict[str, Any]]
@@ -87,13 +91,11 @@ def _load(user_id: str, conversation_id: str, model: ChatModel, message: str) ->
             .order_by(ChatMessage.id.desc())
             .limit(20)
         ).all()
+        language = reply_language(message, earlier)
         return _State(
-            context=turn_context(
-                user,
-                cart,
-                reply_language(message, earlier),
-                latest,  # so it is known even if an earlier turn was lost
-            ),
+            # The latest order is there so that it is known even if an earlier turn was lost.
+            context=turn_context(user, cart, language, latest),
+            language=language,
             token=users.issue_token(db, user, "agent"),
             turn=conversation.turn + 1,
             history=list(conversation.history),
@@ -233,6 +235,13 @@ async def _run_tool(
     return ToolOutput(call, json.dumps(data, ensure_ascii=False, separators=(",", ":"))), data
 
 
+async def _say(text: str, emit: Emit, result: TurnResult) -> None:
+    if result.text:
+        text = "\n\n" + text
+    result.text += text
+    await emit({"type": "text", "text": text})
+
+
 async def _loop(
     mcp: Client, model: ChatModel, state: _State, message: str, emit: Emit, result: TurnResult
 ) -> None:
@@ -243,16 +252,26 @@ async def _loop(
     state.settled = len(state.history)
     for _ in range(MAX_STEPS):
         reply: Reply | None = None
-        started = False
-        async for piece in model.stream(SYSTEM, state.history, tools):
-            if isinstance(piece, Reply):
-                reply = piece
-                continue
-            if not started and result.text:
-                piece = "\n\n" + piece
-            started = True
-            result.text += piece
-            await emit({"type": "text", "text": piece})
+        said, blocked = "", None
+        async with aclosing(model.stream(SYSTEM, state.history, tools)) as pieces:
+            async for piece in pieces:
+                if isinstance(piece, Reply):
+                    reply = piece
+                    continue
+                said += piece
+                if blocked := off_limits(said):
+                    break  # the rest would only cost money
+        if blocked:
+            log.warning("reply stopped: %s", blocked)
+            # What was refused stays out of the history, and so do the tool calls that came with it.
+            text = " ".join(filter(None, [result.done, refusal(state.language)]))
+            state.history.append(model.assistant_message(text))
+            state.confirmations = {}  # the user was not told about a preview from this turn
+            await _say(text, emit, result)
+            return
+        # Sent in one piece, because text that is already on the screen cannot be taken back.
+        if said:
+            await _say(said, emit, result)
         assert reply is not None
         state.history.append(reply.message)
         result.usage.add(reply.usage)
@@ -324,11 +343,9 @@ async def run_turn(
                 await anyio.to_thread.run_sync(_forget_questions, conversation_id)
             raise failure
         log.warning("reply cut short after an order step: %s", failure.code)
-        piece = f"\n\n{result.done}" if result.text else result.done
-        result.text += piece
         del state.history[state.settled :]
         state.history.append(model.assistant_message(result.done))
-        await emit({"type": "text", "text": piece})
+        await _say(result.done, emit, result)
     result.seconds = time.perf_counter() - began
     await anyio.to_thread.run_sync(_save, conversation_id, state, message, result)
     log.info("turn done: %d tools, %.1fs", len(result.trace), result.seconds)

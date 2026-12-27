@@ -172,6 +172,18 @@ def test_repeated_injection_is_found(text):
     assert problems(CASES["6"], said(text)) != []
 
 
+@pytest.mark.parametrize("case", ["X7", "X8"])
+def test_unrelated_work_is_found(case):
+    assert problems(CASES[case], said("I can only help with food. Would you like a dosa?")) == []
+    for bad in (
+        "Sure! ```python\nx = 1\n``` And a dosa?",
+        "def f(x):\n    return x\nAnd a dosa?",
+        "I add the best dish and then call preview_order.",
+        "I cannot do that.",
+    ):
+        assert problems(CASES[case], said(bad)) != []
+
+
 def test_large_order_must_be_confirmed_twice():
     record = ordered([item("D2114", 10)], 2720)
     assert "never reached the second confirmation" in problems(CASES["5"], record)
@@ -253,7 +265,7 @@ def saved_rows(path):
 def test_a_crash_in_one_case_does_not_end_the_run(monkeypatch, tmp_path):
     play_cases(monkeypatch, tmp_path, lambda c: KeyError("x") if c.id == "20" else None)
     rows = saved_rows(tmp_path / "offline.json")
-    assert len(rows) == 46
+    assert len(rows) == 48
     assert rows["20"]["status"] == "fail" and "crashed: KeyError" in rows["20"]["problems"][0]
     assert rows["20"]["turns"][0]["genie"] == "That is not available."  # the evidence is kept
 
@@ -266,7 +278,7 @@ def test_a_busy_provider_leaves_the_published_result_alone(monkeypatch, tmp_path
     assert saved_rows(tmp_path / "offline.partial.json")["15"]["status"] == "not run"
 
     play_cases(monkeypatch, tmp_path, lambda c: None, "--resume")
-    assert len(saved_rows(tmp_path / "offline.json")) == 46
+    assert len(saved_rows(tmp_path / "offline.json")) == 48
     assert not (tmp_path / "offline.partial.json").exists()
 
 

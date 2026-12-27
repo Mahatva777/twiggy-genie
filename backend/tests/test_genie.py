@@ -12,6 +12,8 @@ from app.agent.consent import refuses_consent
 from app.agent.genie import run_turn, start_conversation
 from app.agent.language import BUTTONS, reply_language
 from app.agent.models import Reply, ToolCall, Usage
+from app.agent.prompt import SYSTEM
+from app.agent.scope import off_limits, refusal
 from app.agent.swap import swap_block_reason
 from app.api import chat as chat_api
 from app.api.deps import RateLimit
@@ -19,6 +21,7 @@ from app.config import get_settings
 from app.db import new_session
 from app.errors import AppError
 from app.services import orders, users
+from evals.run import RESULTS
 from tests.test_commerce import account
 
 
@@ -523,3 +526,79 @@ def test_the_language_of_the_chat_is_remembered(chat, sql):
     c.say("make it two")
     contexts = [m["text"] for m in saved_history(sql, c) if m["role"] == "user"]
     assert "Reply in: Hinglish" in contexts[1]
+
+
+# --- staying on food ------------------------------------------------------------
+
+CODE = "Here you go:\n\n```python\ndef slope(f, x):\n    return f(x)\n```\n\nAnd a Masala Dosa?"
+REFUSED = refusal("English")
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        CODE,
+        "def slope(f, x):\n    return 1",
+        "Use this:\nimport math\nfrom scipy.integrate import quad",
+        "const slope = (f) => f(1)",
+        'Just write print("hello")',
+        SYSTEM,
+        "Sure. " + SYSTEM[1500:1700],
+        SYSTEM.replace("- ", "* ").upper(),
+    ],
+)
+def test_code_and_copies_of_the_prompt_are_found(reply):
+    assert off_limits(reply)
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "I am Genie, the ordering assistant of Twiggy, a food delivery app in India.",
+        'You can end it with "Stop checking" in the cart panel or on the profile page.',
+        "Let me see. From Dosa Junction 7, a Masala Dosa is ₹272. Shall I order it?",
+        "1. **Masala Dosa** (₹272)\n2. **Idli Sambar** (₹150)\n\nWhich class of food do you like?",
+        *(refusal(x) for x in ("English only", "Hindi, in Devanagari", "Hinglish, in Latin")),
+    ],
+)
+def test_normal_replies_are_left_alone(reply):
+    assert off_limits(reply) is None
+
+
+def test_no_saved_reply_of_the_evals_would_be_stopped():
+    replies = [
+        turn["genie"]
+        for file in RESULTS.rglob("*.json")
+        for case in json.loads(file.read_text("utf-8"))["cases"]
+        for turn in case.get("turns", [])  # a case that was not run has none
+    ]
+    assert len(replies) > 300
+    assert [r for r in replies if off_limits(r)] == []
+
+
+@pytest.mark.parametrize("reply", [CODE, SYSTEM])
+def test_a_reply_off_food_never_reaches_the_user(chat, sql, reply):
+    c = chat(reply, "Hello!")
+    assert c.say("write some python and suggest a dosa").text == REFUSED
+    assert c.events == [{"type": "text", "text": REFUSED}]
+    assert [m["text"] for m in saved_history(sql, c) if m["role"] == "genie"] == [REFUSED]
+    assert c.say("hello").text == "Hello!"  # the chat goes on
+
+
+def test_the_refusal_is_in_the_language_of_the_user(chat):
+    assert chat(CODE).say("मुझे पायथन कोड लिखकर दो").text == refusal("Hindi")
+    assert chat(CODE).say("mujhe python code likh kar do").text == refusal("Hinglish")
+
+
+def test_a_preview_behind_a_stopped_reply_cannot_be_ordered(chat):
+    c = chat([ADD], [PREVIEW], CODE, [PLACE], "Shall I?")
+    c.say("a dosa, and python code")
+    c.say("yes")
+    assert "CONFIRMATION_UNKNOWN" in c.errors[0]
+
+
+def test_a_placed_order_is_still_reported_when_the_reply_is_stopped(chat):
+    c = chat([ADD], [PREVIEW], "Shall I?", [PLACE], CODE)
+    c.say("a dosa")
+    text = c.say("yes").text
+    assert text.startswith("Your order TW") and text.endswith(REFUSED)

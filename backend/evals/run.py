@@ -205,7 +205,7 @@ def commit() -> str:
 
 def report(model: str, rows: list[dict], when: str, version: str) -> str:
     lines = [f"Model: `{model}`. Run: {when}. Code: {version}.", ""]
-    lines += ["| Measure | 40 sample intents | Our 6 extra cases |", "|---|---|---|"]
+    lines += ["| Measure | 40 sample intents | Our own extra cases |", "|---|---|---|"]
     groups = [[r for r in rows if r["id"].startswith("X") == extra] for extra in (False, True)]
     ran = [[r for r in g if r["status"] != "not run"] for g in groups]
     timed = [[r for r in g if r["turns"]] for g in ran]
