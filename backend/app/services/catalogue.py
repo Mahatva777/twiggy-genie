@@ -293,8 +293,20 @@ def search(db: Session, user: User, f: SearchFilters) -> SearchResult:
     for pair in found:
         grouped[pair[1].id].append(pair)
 
+    # A closed restaurant exists, so say that by name and do not suggest that the name is wrong.
+    closed = sorted(
+        {
+            r.name
+            for _, r in rows
+            if not r.is_open
+            and any(
+                place and want.names and all(found_in(w, r.name) for w in want.names)
+                for want, place in zip(wanted, names_place, strict=True)
+            )
+        }
+    )
     similar: list[str] = []
-    if not found and f.query:
+    if not found and f.query and not why:
         names = sorted({r.name for _, r in rows if r.is_open})
         similar = difflib.get_close_matches(f.query, names, n=3, cutoff=0.5)
 
@@ -314,7 +326,12 @@ def search(db: Session, user: User, f: SearchFilters) -> SearchResult:
             )
             for d, r in ([] if found else _alternatives(f, wanted, safe, blocked_cuisines, travel))
         ],
-        explanation=None if found else _explain_empty(f, wanted, why, blockers, user.diet),
+        explanation=None
+        if found
+        else " ".join(
+            [f"{name} is closed now and takes no orders." for name in closed[:3]]
+            + [_explain_empty(f, wanted, why, blockers, user.diet)]
+        ),
         similar_restaurant_names=similar,
     )
 

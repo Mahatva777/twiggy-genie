@@ -88,6 +88,17 @@ def test_search_explains_hidden_dishes(api):
     assert "allergy (shellfish)" in result["explanation"]
 
 
+def test_forms_of_one_dish_are_named_and_do_not_hide_other_dishes(api):
+    """The menu lists "Kadai Paneer" and "Kadai Paneer (Large)" as two dishes (eval case X5)."""
+    menu = api().get("/restaurants/R049/menu").json()["dishes"]
+    forms = {d["name"] for d in menu if d["base_name"] == "Kadai Paneer"}
+    assert forms == {"Kadai Paneer", "Kadai Paneer (Combo)", "Kadai Paneer (Regular)"}
+
+    found = api(diet="veg").get("/search", params={"cuisine": "North Indian", "limit": 20}).json()
+    for place in found["results"]:
+        assert len({d["base_name"] for d in place["dishes"]}) == 3  # and not three paneers
+
+
 def test_search_suggests_real_names(api):
     result = api().get("/search", params={"query": "Dosa Junktion 7"}).json()
     assert "Dosa Junction 7" in result["similar_restaurant_names"]

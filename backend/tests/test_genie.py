@@ -255,6 +255,59 @@ def test_an_order_is_reported_even_if_its_answer_comes_too_late(chat, monkeypatc
     assert "is placed" in c.say("yes").text
 
 
+def order_first(c):
+    c.say("a dosa")
+    order_id = c.say("yes").trace[0]["summary"].removeprefix("Placed order ")
+    return order_id
+
+
+def test_a_cancelled_order_is_reported_even_if_the_model_fails_right_after_it(chat):
+    c = chat([ADD], [PREVIEW], "Shall I?", [PLACE], "Done.")
+    order_id = order_first(c)
+    c.model.steps = [[("cancel_order", {"order_id": order_id})], BUSY]
+    assert c.say("cancel it").text == f"Order {order_id} is cancelled."
+
+
+def test_a_cancelled_order_is_reported_even_if_its_answer_comes_too_late(chat, monkeypatch):
+    c = chat([ADD], [PREVIEW], "Shall I?", [PLACE], "Done.")
+    order_id = order_first(c)
+    real = orders.cancel
+
+    def slow(*args):
+        result = real(*args)
+        time.sleep(1.5)
+        return result
+
+    monkeypatch.setattr(orders, "cancel", slow)
+    monkeypatch.setattr(get_settings(), "turn_seconds", 1)
+    c.model.steps = [[("cancel_order", {"order_id": order_id})], "Never said."]
+    assert c.say("cancel it").text == f"Order {order_id} is cancelled."
+
+
+def test_an_order_step_that_changed_nothing_is_not_reported(chat, monkeypatch, sql):
+    def slow(*_):
+        time.sleep(1.5)
+        raise AppError("CART_CHANGED", "Preview again.")
+
+    monkeypatch.setattr(orders, "place", slow)
+    c = chat([ADD], [PREVIEW], "Shall I?", [PLACE], "Never said.")
+    c.say("a dosa")
+    monkeypatch.setattr(get_settings(), "turn_seconds", 1)
+    with pytest.raises(AppError, match="too long"):
+        c.say("yes")
+    assert sql("select 1 from orders where user_id = :u", u=c.user_id) == []
+
+
+def test_a_chat_with_another_provider_or_too_many_turns_has_ended(chat, sql):
+    c = chat("Hello.", "Hello.")
+    sql("update conversations set turn = 60 where id = :c", c=c.id)
+    with pytest.raises(AppError, match="has ended"):
+        c.say("hi")
+    sql("update conversations set turn = 0, provider = 'other' where id = :c", c=c.id)
+    with pytest.raises(AppError, match="has ended"):
+        c.say("hi")
+
+
 def test_a_failure_before_the_order_is_still_an_error(chat, sql):
     c = chat([ADD], BUSY)
     with pytest.raises(AppError, match="busy"):
@@ -295,6 +348,21 @@ def test_a_yes_can_be_sent_again_after_a_failure(chat):
 def test_a_swap_brings_a_different_dish(message, new_id, new_name, blocked):
     in_cart = {"D1": "Masala Dosa (Combo)"}
     assert bool(swap_block_reason(message, new_id, new_name, in_cart)) == blocked
+
+
+def test_a_swap_is_noticed_whatever_words_the_user_chose(chat, sql):
+    # D0008 and D0019 are two forms of one dish at one restaurant.
+    remove = ("update_cart_item", {"dish_id": "D0008", "quantity": 0})
+    c = chat(
+        [("add_to_cart", {"dish_id": "D0008"})], "Added.",
+        [remove, ("add_to_cart", {"dish_id": "D0019"})], "Hm.",
+        [("add_to_cart", {"dish_id": "D0019"})], "Added.",
+    )  # fmt: skip
+    c.say("a masala dosa")
+    c.say("make that something milder")
+    assert c.errors[0].startswith("SAME_DISH")
+    c.say("ok then the other masala dosa")  # a new request, so the user may have it
+    assert len(c.errors) == 1
 
 
 def test_genie_must_pick_again_after_a_poor_swap(chat, sql):

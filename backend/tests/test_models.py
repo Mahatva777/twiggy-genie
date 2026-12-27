@@ -10,7 +10,16 @@ import pytest
 from google import genai
 from google.genai import types as g
 
-from app.agent.models import ClaudeModel, GeminiModel, ToolOutput, ToolSpec, Usage, cost_usd
+from app.agent.models import (
+    ClaudeModel,
+    GeminiModel,
+    ToolOutput,
+    ToolSpec,
+    Usage,
+    build_model,
+    cost_usd,
+)
+from app.config import Settings
 from app.errors import AppError
 
 TOOLS = [ToolSpec("view_cart", "Show the cart", {"type": "object", "properties": {}})]
@@ -197,3 +206,15 @@ def test_cost():
     usage = Usage(input=1_000_000, output=1_000_000)
     assert cost_usd("claude-haiku-5-5", usage) == pytest.approx(0.60)
     assert cost_usd("unknown", usage) is None
+
+
+def test_the_settings_choose_the_model():
+    settings = Settings(
+        _env_file=None, llm_provider="anthropic", anthropic_api_key="a", gemini_api_key="b"
+    )
+    assert isinstance(build_model(settings), ClaudeModel)
+    settings.llm_provider = "gemini"
+    assert isinstance(build_model(settings), GeminiModel)
+    settings.gemini_api_key = ""  # the other key does not count
+    with pytest.raises(AppError, match="no model key"):
+        build_model(settings)

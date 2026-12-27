@@ -161,7 +161,8 @@ def new_cases() -> list[Case]:
 
     They were written on 27 December 2026, before any model had seen them. N4 and N7 touch rules
     that were improved on that day, but neither sentence was used for it. Do not tune Genie on
-    them. If that ever happens, move the case to extra_cases and write a new one.
+    them. N9 found a fault in the search, which was fixed after the three Haiku runs of that day,
+    so it is not new for later runs.
     """
     any_diet = {"diet": "nonveg", "allergens": []}
     veg = {"diet": "veg", "allergens": []}

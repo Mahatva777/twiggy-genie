@@ -216,6 +216,9 @@ def test_9_a_closed_restaurant_takes_no_order(base_url, new_token):
         assert not any(d["can_order"] for d in menu["dishes"])
         found = await ok(c, "search_restaurants", query=name)
         assert found["results"] == []
+        # The place exists. A list of similar names made the model say that it does not.
+        assert found["explanation"].startswith(f"{name} is closed now")
+        assert found["similar_restaurant_names"] == []
 
     play(base_url, new_token(), task)
 
