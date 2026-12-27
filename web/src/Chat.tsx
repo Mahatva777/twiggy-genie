@@ -1,7 +1,8 @@
-// Genie: the prompt at the top of the page, and the conversation under it.
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
-import { api, ApiError, type Cart, type Dish, type PlaceResult, type Preview, type SearchResult, type Step } from "./api";
-import { DishFacts, DishPicture, Icon, RichText, rupees, VegMark } from "./bits";
+// Genie: a big prompt at first, and a chat box from the first message on.
+import { type FormEvent, type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { api, ApiError, type Cart, type PlaceResult, type Preview, type SeenDish, type Step } from "./api";
+import { DishFacts, DishPicture, Icon, RichText, rupees, Stepper, VegMark } from "./bits";
+import { mentioned } from "./mentions";
 import type { Pending } from "./Panel";
 import { canListen, hush, speak, useVoice } from "./voice";
 
@@ -9,7 +10,6 @@ interface GenieEntry {
   kind: "genie";
   text: string;
   steps: (Step | { id: string; name: string; running: true })[];
-  dishes: { dish: Dish; restaurant: string }[];
   /** The confirmation id that Genie asked about in this reply. */
   ask: string | null;
 }
@@ -74,10 +74,10 @@ export function useGenie({ notes, onResult, onTurnEnd, onCutOff }: GenieProps) {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [voiceProblem, setVoiceProblem] = useState(""); // not in the log, where it would end a waiting question
-  const [active, setActive] = useState(false); // the user has written in this visit
+  const [ready, setReady] = useState(false); // earlier messages have been looked up
   const [away, setAway] = useState(false); // the prompt has scrolled out of view
   const prompt = useRef<HTMLFormElement>(null);
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
   const shownNotes = useRef(0);
 
   useEffect(() => {
@@ -85,12 +85,12 @@ export function useGenie({ notes, onResult, onTurnEnd, onCutOff }: GenieProps) {
       ({ conversation_id, messages }) => {
         setConversation((now) => now ?? conversation_id); // a message may already be on its way
         setEntries((now) => [
-          ...messages.map((m): Entry => (m.role === "user" ? { kind: "user", text: m.text } : { kind: "genie", text: m.text, steps: m.trace, dishes: [], ask: null })),
+          ...messages.map((m): Entry => (m.role === "user" ? { kind: "user", text: m.text } : { kind: "genie", text: m.text, steps: m.trace, ask: null })),
           ...now,
         ]);
       },
       () => {}, // an empty chat is a fine starting point
-    );
+    ).finally(() => setReady(true));
   }, []);
 
   useEffect(() => {
@@ -99,11 +99,14 @@ export function useGenie({ notes, onResult, onTurnEnd, onCutOff }: GenieProps) {
     if (fresh.length) setEntries((now) => [...now, ...fresh.map((text): Entry => ({ kind: "note", text }))]);
   }, [notes]);
 
+  // Order updates alone are not a conversation. The cart panel shows them as well.
+  const talking = entries.some((e) => e.kind !== "note");
   useEffect(() => {
+    if (!prompt.current) return;
     const observer = new IntersectionObserver(([entry]) => setAway(!entry!.isIntersecting));
-    observer.observe(prompt.current!);
+    observer.observe(prompt.current);
     return () => observer.disconnect();
-  }, []);
+  }, [ready, talking]); // the prompt moves into the chat box
 
   const toTop = () => scrollTo({ top: 0, behavior: calm() ? "instant" : "smooth" });
 
@@ -121,10 +124,9 @@ export function useGenie({ notes, onResult, onTurnEnd, onCutOff }: GenieProps) {
     setVoiceProblem("");
     let answer = "";
     setBusy(true);
-    setActive(true);
-    toTop(); // the reply appears under the prompt
+    toTop();
     setDraft("");
-    setEntries((now) => [...now, { kind: "user", text: message }, { kind: "genie", text: "", steps: [], dishes: [], ask: null }]);
+    setEntries((now) => [...now, { kind: "user", text: message }, { kind: "genie", text: "", steps: [], ask: null }]);
     const fail = (text: string) => setEntries((now) => [...now, { kind: "error", text }]);
     const giveBack = () => setDraft((now) => now || message); // so nothing has to be typed again
     try {
@@ -141,7 +143,6 @@ export function useGenie({ notes, onResult, onTurnEnd, onCutOff }: GenieProps) {
           update((e) => {
             const next = { ...e, steps: e.steps.map((s) => (s.id === step.id ? step : s)) };
             if (!step.ok) return next;
-            if (step.name === "search_restaurants") next.dishes = (result as SearchResult).results.flatMap((r) => r.dishes.slice(0, 1).map((dish) => ({ dish, restaurant: r.restaurant.name }))).slice(0, 3);
             if (step.name === "preview_order") next.ask = (result as Preview).confirmation_id;
             if (step.name === "place_order") next.ask = (result as PlaceResult).confirmation_id;
             return next;
@@ -181,7 +182,8 @@ export function useGenie({ notes, onResult, onTurnEnd, onCutOff }: GenieProps) {
     draft,
     setDraft,
     busy,
-    active,
+    ready,
+    talking,
     away,
     voice,
     voiceProblem,
@@ -200,140 +202,217 @@ export function useGenie({ notes, onResult, onTurnEnd, onCutOff }: GenieProps) {
       hush();
       setEntries([]);
       setConversation(null);
-      setActive(false);
     },
   };
 }
 type Genie = ReturnType<typeof useGenie>;
 
-export function GenieHero({ genie }: { genie: Genie }) {
+/** The text field with its buttons. Enter sends, and Shift with Enter starts a new line. */
+function Prompt({ genie, big = false }: { genie: Genie; big?: boolean }) {
   const { voice, busy, draft } = genie;
-  function submit(event: FormEvent) {
+  const send = (event: FormEvent) => {
     event.preventDefault();
-    void genie.send(draft);
-  }
+    if (draft.trim()) void genie.send(draft);
+    else genie.input.current?.focus();
+  };
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) send(event);
+  };
   return (
-    <section className={genie.active ? "hero compact" : "hero"} aria-label="Ask Genie">
-      <img className="plate left" src="/hero-idli.svg" alt="" />
-      <img className="plate right" src="/hero-dosa.svg" alt="" />
-      <h1>What do you feel like eating?</h1>
-      <form ref={genie.prompt} className="prompt" onSubmit={submit}>
-        <input
+    <>
+      {genie.voiceProblem && <p className="notice bad" role="alert">{genie.voiceProblem}</p>}
+      <form ref={genie.prompt} className={big ? "prompt big" : "prompt"} onSubmit={send}>
+        <textarea
           ref={genie.input}
+          rows={big ? 2 : 1}
           value={draft}
           maxLength={1000}
-          placeholder={voice.listening ? "Listening…" : "A dish, a mood or a budget"}
+          placeholder={voice.listening ? "Listening…" : big ? "Tell Genie in your own words. Hinglish is fine too." : "Reply to Genie"}
           aria-label="Message to Genie"
           readOnly={voice.listening}
           onChange={(e) => genie.setDraft(e.target.value)}
+          onKeyDown={onKeyDown}
         />
         {canListen && (
           <button type="button" className="round mic" disabled={busy} aria-pressed={voice.listening} aria-label={voice.listening ? "Stop listening" : "Speak to Genie"} onClick={genie.talk}>
             <Icon name="mic" />
           </button>
         )}
-        <button className="round send" aria-label="Send" disabled={busy || !draft.trim()}>
-          <Icon name="send" size={22} />
-        </button>
+        {big ? (
+          <button className="primary">Ask Genie</button>
+        ) : (
+          <button className="round send" aria-label="Send" disabled={busy || !draft.trim()}>
+            <Icon name="send" size={22} />
+          </button>
+        )}
       </form>
-      {genie.voiceProblem && <p className="notice bad" role="alert">{genie.voiceProblem}</p>}
-      {!genie.active && (
-        <div className="suggestions">
-          {suggestions().map((s) => (
-            <button key={s} onClick={() => void genie.send(s)}>
-              {s}
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="extras">
-        <span>Hinglish is fine too.</span>
-        {canListen && (
-          <button disabled={voice.listening} title="The language you speak" onClick={voice.switchLanguage}>
-            Voice: {voice.language === "en-IN" ? "English" : "हिन्दी"}
+    </>
+  );
+}
+
+function VoiceLanguage({ genie: { voice } }: { genie: Genie }) {
+  if (!canListen) return null;
+  return (
+    <button className="quiet" disabled={voice.listening} title="The language you speak" onClick={voice.switchLanguage}>
+      Voice: {voice.language === "en-IN" ? "English" : "हिन्दी"}
+    </button>
+  );
+}
+
+/** What a new user sees. */
+export function GenieHero({ genie }: { genie: Genie }) {
+  return (
+    <section className="hero" aria-label="Ask Genie">
+      <img className="plate left" src="/hero-idli.svg" alt="" />
+      <img className="plate right" src="/hero-dosa.svg" alt="" />
+      <h1>What do you feel like eating?</h1>
+      <Prompt genie={genie} big />
+      <div className="suggestions">
+        {suggestions().map((s) => (
+          <button key={s} onClick={() => void genie.send(s)}>
+            {s}
           </button>
-        )}
-        {genie.entries.length > 0 && (
-          <button disabled={busy} onClick={genie.reset}>
-            New chat
-          </button>
-        )}
+        ))}
       </div>
+      <VoiceLanguage genie={genie} />
     </section>
   );
 }
 
-interface TalkProps {
+interface ChatProps {
   genie: Genie;
   cart: Cart | null;
   pending: Pending | null;
-  onAdd: (dish: Dish) => Promise<void>;
+  busy: boolean;
+  onAdd: (dish: { id: string; name: string }) => Promise<void>;
+  onQuantity: (dishId: string, quantity: number) => void;
 }
 
-/** Shows the latest question and its reply. Earlier messages stay folded away. */
-export function GenieTalk({ genie, cart, pending, onAdd }: TalkProps) {
-  const { entries, busy, send } = genie;
-  if (!entries.length) return null;
-  // Order updates can arrive at any time. They do not end the talk about the next order.
-  const last = entries.findLast((e) => e.kind !== "note");
-  const start = Math.max(0, entries.findLastIndex((e) => e.kind === "user"));
+/** The dishes that Genie recommends in a reply, each with a button. */
+function Picks({ dishes, cart, busy, onAdd, onQuantity }: { dishes: SeenDish[] } & Omit<ChatProps, "genie" | "pending">) {
+  return (
+    <ul className="picks">
+      {dishes.map((d) => {
+        const inCart = cart?.items.find((i) => i.dish_id === d.id)?.quantity ?? 0;
+        return (
+          <li key={d.id}>
+            <DishPicture name={d.name} />
+            <div>
+              <h3>
+                <VegMark type={d.veg_type} /> {d.name}
+              </h3>
+              <p className="muted">
+                <span>{d.restaurant}</span> <strong className="price">{rupees(d.price)}</strong>
+              </p>
+              <DishFacts dish={d} />
+            </div>
+            {inCart ? (
+              <Stepper name={d.name} quantity={inCart} disabled={busy} onChange={(quantity) => onQuantity(d.id, quantity)} />
+            ) : (
+              <button className="add" disabled={busy} aria-label={`Add ${d.name} from ${d.restaurant}, ${rupees(d.price)}`} onClick={() => void onAdd(d)}>
+                Add
+              </button>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
-  const show = (entry: Entry, i: number): ReactNode => {
-    if (entry.kind !== "genie") return <p key={i} className={`bubble ${entry.kind}`}>{entry.text}</p>;
-    const live = entry === last && !busy;
-    return (
-      <div key={i} className="reply">
-        {entry.steps.length > 0 && <Steps entry={entry} />}
-        {entry.text && <RichText text={entry.text} />}
-        {entry === last && busy && !entry.text && !entry.steps.some((s) => "running" in s) && <p className="thinking">Thinking…</p>}
-        {live && entry.dishes.length > 0 && !entry.ask && (
-          <ul className="picks">
-            {entry.dishes.map(({ dish: d, restaurant }) => (
-              <li key={d.id}>
-                <DishPicture name={d.name} />
-                <h3>
-                  <VegMark type={d.veg_type} /> {d.name}
-                </h3>
-                <p className="muted">{restaurant}</p>
-                <DishFacts dish={d} />
-                <div className="buy">
-                  <strong className="price">{rupees(d.price)}</strong>
-                  <button className="add" aria-label={`Add ${d.name}`} onClick={() => void onAdd(d)}>
-                    Add
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-        {/* Only while this confirmation is the current one: any change to the cart ends it. */}
-        {live && cart && entry.ask && entry.ask === pending?.confirmationId && (
-          <div className="ask">
-            <p>
-              {pending.second
-                ? `${rupees(cart.total)} is a large order, so please confirm once more.`
-                : `${rupees(cart.total)}${cart.eta_minutes ? `, about ${cart.eta_minutes} min` : ""}`}
-            </p>
-            <button className="primary" onClick={() => void send(pending.second ? "Yes, confirm the large order" : "Yes, place the order")}>
-              {pending.second ? "Yes, I am sure" : "Yes, place order"}
-            </button>
-          </div>
-        )}
-      </div>
-    );
+/** Which dishes get a button under this reply. */
+function picksFor(entries: Entry[], index: number): SeenDish[] {
+  const entry = entries[index] as GenieEntry;
+  const steps = entry.steps.filter((s): s is Step => !("running" in s));
+  if (steps.some((s) => s.ok && ["place_order", "track_order", "cancel_order"].includes(s.name))) return [];
+  // Genie can name a dish that it found a few messages ago.
+  const seen = entries.slice(0, index + 1).flatMap((e) => (e.kind === "genie" ? e.steps.flatMap((s) => ("dishes" in s && s.dishes) || []) : []));
+  const named = mentioned(entry.text, seen);
+  if (named.length || entry.ask) return named;
+  // No name in the text, for example in a Hindi reply: show the best dish of each restaurant found.
+  const found = steps.findLast((s) => s.name === "search_restaurants")?.dishes ?? [];
+  return found.filter((d, i) => found.findIndex((other) => other.restaurant === d.restaurant) === i).slice(0, 3);
+}
+
+/** The whole conversation, with the prompt at the bottom. */
+export function GenieChat({ genie, cart, pending, ...actions }: ChatProps) {
+  const { entries, busy, send, input } = genie;
+  const log = useRef<HTMLDivElement>(null);
+  const atEnd = useRef(true); // stay where the user is if they have scrolled up to read
+  const last = entries.findLast((e) => e.kind !== "note"); // order updates do not end the talk about the next order
+  const sent = entries.filter((e) => e.kind === "user").length;
+
+  useLayoutEffect(() => {
+    atEnd.current = true;
+  }, [sent]);
+  const toEnd = () => {
+    if (atEnd.current) log.current!.scrollTop = log.current!.scrollHeight;
   };
+  useLayoutEffect(toEnd, [entries, sent, busy, pending]);
+  useEffect(() => {
+    const observer = new ResizeObserver(toEnd); // for example when a phone is turned
+    observer.observe(log.current!);
+    return () => observer.disconnect();
+  }, []);
+  // The prompt has just moved here from the top. On a phone this would open the keyboard again.
+  useEffect(() => {
+    if (busy && matchMedia("(hover: hover)").matches) input.current?.focus({ preventScroll: true });
+  }, []);
 
   return (
-    <section className="talk" aria-label="Chat with Genie">
-      {start > 0 && (
-        <details className="earlier">
-          <summary>Earlier messages</summary>
-          <div>{entries.slice(0, start).map(show)}</div>
-        </details>
-      )}
-      <div className="log" role="log" aria-live="polite" aria-busy={busy}>
-        {entries.slice(start).map((entry, i) => show(entry, start + i))}
+    <section className="chat" aria-label="Chat with Genie">
+      <header>
+        <img className="plate" src="/hero-idli.svg" alt="" />
+        <h1>Genie</h1>
+        <VoiceLanguage genie={genie} />
+        <button className="quiet" disabled={busy} onClick={genie.reset}>
+          New chat
+        </button>
+      </header>
+      <div
+        ref={log}
+        className="log"
+        role="log"
+        aria-live="polite"
+        aria-busy={busy}
+        tabIndex={0}
+        onScroll={(e) => {
+          const { scrollHeight, scrollTop, clientHeight } = e.currentTarget;
+          atEnd.current = scrollHeight - scrollTop - clientHeight < 60;
+        }}
+      >
+        {entries.map((entry, i) => {
+          if (entry.kind !== "genie") return <p key={i} className={`bubble ${entry.kind}`}>{entry.text}</p>;
+          const writing = entry === last && busy;
+          const picks = writing ? [] : picksFor(entries, i);
+          return (
+            <div key={i} className="reply">
+              {entry.steps.length > 0 && <Steps entry={entry} />}
+              {entry.text && (
+                <div className="bubble genie">
+                  <RichText text={entry.text} />
+                </div>
+              )}
+              {writing && !entry.text && !entry.steps.some((s) => "running" in s) && <p className="thinking">Thinking…</p>}
+              {picks.length > 0 && <Picks dishes={picks} cart={cart} {...actions} />}
+              {/* Only while this confirmation is the current one: any change to the cart ends it. */}
+              {entry === last && !busy && cart && entry.ask && entry.ask === pending?.confirmationId && (
+                <div className="ask">
+                  <p>
+                    {pending.second
+                      ? `${rupees(cart.total)} is a large order, so please confirm once more.`
+                      : `${rupees(cart.total)}${cart.eta_minutes ? `, about ${cart.eta_minutes} min` : ""}`}
+                  </p>
+                  <button className="primary" onClick={() => void send(pending.second ? "Yes, confirm the large order" : "Yes, place the order")}>
+                    {pending.second ? "Yes, I am sure" : "Yes, place order"}
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
+      <Prompt genie={genie} />
     </section>
   );
 }

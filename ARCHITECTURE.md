@@ -139,7 +139,8 @@ Other points:
 
 ## 8. Web app
 
-- Genie comes first: the prompt is at the top of the page, and the latest reply appears under it. Earlier messages stay folded away. The storefront follows, with a live panel on the right.
+- Genie comes first: a big prompt at the top of the page. With the first message it becomes a chat box that keeps the whole conversation. The storefront follows, with a live panel on the right.
+- Each dish that Genie names in a reply gets an "Add" button. The server saves the dishes that each step returned with the reply, so the buttons are still there after a reload. The app matches them by name, and uses the restaurant and the price near the name if several dishes share it. A button adds the dish through the normal cart API, so the same diet and allergy checks apply.
 - The right panel moves from cart to preview to order tracking. An "Ask Genie" button appears when the prompt is out of view.
 - On mobile, everything is in one column and the cart becomes a bottom sheet.
 - The dataset has no photos, so `web/art/draw.py` draws one picture for each of the 46 dishes. All sizes of a dish share it, and an unknown dish gets an empty plate.

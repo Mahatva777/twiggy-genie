@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ProfileDialog, SignIn } from "./Account";
 import { api, ApiError, type Cart, type Dish, type Me, onSignedOut, type Order, type PlaceResult, type Preview } from "./api";
 import { DIET_LABEL, Icon, rupees, useBackToClose, words } from "./bits";
-import { GenieHero, GenieTalk, useGenie } from "./Chat";
+import { GenieChat, GenieHero, useGenie } from "./Chat";
 import { finished, Panel, type Pending, STATUS_TEXT } from "./Panel";
 import { Storefront } from "./Storefront";
 
@@ -121,7 +121,7 @@ function Shop({ me, onMe }: { me: Me; onMe: (me: Me) => void }) {
   }, [trackedId, refreshCart]);
 
   const add = useCallback(
-    (dish: Dish) =>
+    (dish: Pick<Dish, "id" | "name">) =>
       run(async () => {
         try {
           changeCart(await api.addToCart(dish.id));
@@ -142,6 +142,8 @@ function Shop({ me, onMe }: { me: Me; onMe: (me: Me) => void }) {
       }),
     [run, changeCart],
   );
+
+  const setQuantity = (id: string, quantity: number) => void run(async () => changeCart(await api.setQuantity(id, quantity)));
 
   const onResult = useCallback(
     (tool: string, result: unknown) => {
@@ -206,11 +208,11 @@ function Shop({ me, onMe }: { me: Me; onMe: (me: Me) => void }) {
           Profile
         </button>
       </header>
-      <GenieHero genie={genie} />
+      {genie.ready && !genie.talking && <GenieHero genie={genie} />}
       {sheet && <button className="backdrop" aria-label="Close" onClick={() => setSheet(false)} />}
       <div className="columns">
         <main>
-          <GenieTalk genie={genie} cart={cart} pending={pending} onAdd={add} />
+          {genie.talking && <GenieChat genie={genie} cart={cart} pending={pending} busy={busy} onAdd={add} onQuantity={setQuantity} />}
           <Storefront me={me} avoided={avoided.join()} onAdd={add} />
         </main>
         <Panel
@@ -220,7 +222,7 @@ function Shop({ me, onMe }: { me: Me; onMe: (me: Me) => void }) {
           pending={pending}
           order={order}
           busy={busy}
-          onQuantity={(id, quantity) => void run(async () => changeCart(await api.setQuantity(id, quantity)))}
+          onQuantity={setQuantity}
           onClear={() => void run(async () => changeCart(await api.clearCart()))}
           onStopChecking={() => void run(async () => changeCart(await api.forgetChatAllergens()))}
           onReview={review}

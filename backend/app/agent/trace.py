@@ -40,3 +40,27 @@ def describe(name: str, args: dict[str, Any], result: dict[str, Any] | None) -> 
         "clear_cart": "Cleared the cart",
         "get_past_orders": "Looked at past orders",
     }.get(name, name)
+
+
+_CARD = ("id", "name", "price", "veg_type", "spice_level", "allergens", "rating", "eta_minutes")
+
+
+def dishes_seen(name: str, result: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """The dishes that a step showed to Genie and that this user can order.
+
+    They are saved with the reply, so that the chat can put a button on each dish Genie names.
+    """
+    if not result:
+        return []
+    if name == "search_restaurants":
+        hits = result["results"] or result["alternatives"]
+    elif name == "get_menu":
+        hits = [result]
+    else:
+        return []
+    return [
+        {**{key: dish[key] for key in _CARD}, "restaurant": hit["restaurant"]["name"]}
+        for hit in hits
+        for dish in hit["dishes"]
+        if dish.get("can_order", True)
+    ]

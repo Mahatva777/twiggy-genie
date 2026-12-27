@@ -39,6 +39,9 @@ export interface Dish {
   rating: number;
   eta_minutes: number | null;
 }
+export interface SeenDish extends Omit<Dish, "jain_friendly"> {
+  restaurant: string;
+}
 export interface MenuDish extends Dish {
   can_order: boolean;
   blocked_reason: string | null;
@@ -116,6 +119,8 @@ export interface Step {
   ok: boolean;
   summary: string;
   error: string | null;
+  /** The dishes that this step showed to Genie. Replies saved by an older version have none. */
+  dishes?: SeenDish[];
 }
 export type ChatEvent =
   | { type: "start"; conversation_id: string }

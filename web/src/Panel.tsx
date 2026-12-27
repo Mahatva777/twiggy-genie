@@ -1,7 +1,7 @@
 // The live panel: cart, then confirmation, then tracking.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type Cart, type Order, type OrderStatus } from "./api";
-import { DishPicture, Icon, Issues, rupees, VegMark, words } from "./bits";
+import { DishPicture, Icon, Issues, rupees, Stepper, VegMark, words } from "./bits";
 
 export interface Pending {
   confirmationId: string;
@@ -160,15 +160,7 @@ export function Panel(p: PanelProps) {
                 {pending ? (
                   <span className="qty">× {item.quantity}</span>
                 ) : (
-                  <span className="stepper">
-                    <button disabled={p.busy} aria-label={`One less ${item.name}`} onClick={() => p.onQuantity(item.dish_id, item.quantity - 1)}>
-                      −
-                    </button>
-                    <span aria-label="Quantity">{item.quantity}</span>
-                    <button disabled={p.busy} aria-label={`One more ${item.name}`} onClick={() => p.onQuantity(item.dish_id, item.quantity + 1)}>
-                      +
-                    </button>
-                  </span>
+                  <Stepper name={item.name} quantity={item.quantity} disabled={p.busy} onChange={(quantity) => p.onQuantity(item.dish_id, quantity)} />
                 )}
                 <strong>{rupees(item.line_total)}</strong>
               </li>

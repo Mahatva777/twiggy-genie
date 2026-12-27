@@ -66,7 +66,21 @@ export function Spice({ level }: { level: number }) {
   );
 }
 
-export function DishFacts({ dish }: { dish: Dish }) {
+export function Stepper({ name, quantity, disabled, onChange }: { name: string; quantity: number; disabled: boolean; onChange: (quantity: number) => void }) {
+  return (
+    <span className="stepper">
+      <button disabled={disabled} aria-label={`One less ${name}`} onClick={() => onChange(quantity - 1)}>
+        −
+      </button>
+      <span aria-label="Quantity">{quantity}</span>
+      <button disabled={disabled} aria-label={`One more ${name}`} onClick={() => onChange(quantity + 1)}>
+        +
+      </button>
+    </span>
+  );
+}
+
+export function DishFacts({ dish }: { dish: Pick<Dish, "rating" | "eta_minutes" | "spice_level" | "allergens"> }) {
   return (
     <p className="facts">
       <span>★ {dish.rating}</span>

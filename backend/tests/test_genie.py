@@ -426,6 +426,21 @@ def test_chat_streams_and_is_remembered(app, web):
     assert [m["role"] for m in history["messages"]] == ["user", "genie"] * 2
 
 
+def test_the_dishes_genie_saw_are_kept_with_the_reply(app, web):
+    find = ("search_restaurants", {"query": "dosa"})
+    menu = ("get_menu", {"restaurant_id": "R001"})
+    app.state.model = ScriptedModel([find, menu], "How about a dosa?")
+    events = read_events(web.post("/chat", json={"message": "a dosa"}))
+    search, opened = (e for e in events if e["type"] == "tool_end")
+    assert search["dishes"] and {d["restaurant"] for d in search["dishes"]}
+    # A dish that this vegetarian cannot order gets no button.
+    allowed = [d["id"] for d in opened["result"]["dishes"] if d["can_order"]]
+    assert [d["id"] for d in opened["dishes"]] == allowed
+    assert len(allowed) < len(opened["result"]["dishes"])
+    trace = web.get("/chat").json()["messages"][-1]["trace"]
+    assert [step["dishes"] for step in trace] == [search["dishes"], opened["dishes"]]
+
+
 def test_chat_needs_a_web_login(api):
     assert api().post("/chat", json={"message": "hi"}).status_code == 401
 

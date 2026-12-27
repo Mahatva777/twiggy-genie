@@ -28,7 +28,7 @@ from app.agent.models import ChatModel, Reply, ToolCall, ToolOutput, ToolSpec, U
 from app.agent.prompt import SYSTEM, turn_context
 from app.agent.scope import off_limits, refusal
 from app.agent.swap import swap_block_reason
-from app.agent.trace import describe
+from app.agent.trace import describe, dishes_seen
 from app.config import get_settings
 from app.db import new_session
 from app.errors import AppError
@@ -293,6 +293,7 @@ async def _loop(
                 "ok": not output.is_error,
                 "summary": describe(call.name, call.args, data),
                 "error": output.text if output.is_error else None,
+                "dishes": dishes_seen(call.name, data),
             }
             result.trace.append(step)
             result.done = _done(call.name, data) or result.done
