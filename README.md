@@ -29,6 +29,8 @@ Order food in plain language, from any MCP-capable assistant or from Twiggy's ow
 4. Say "yes", then follow the order live.
 5. Ask for a dish that contains your allergen. It is refused, whatever you say. Spelling mistakes such as "peenut" count too.
 
+![After the yes, the panel follows the order](docs/images/tracking.png)
+
 ## Where to look
 
 | Requirement | Code | Tests |
