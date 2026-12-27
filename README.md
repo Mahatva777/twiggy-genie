@@ -8,13 +8,26 @@ Order food in plain language, from any MCP-capable assistant or from Twiggy's ow
 - **MCP endpoint:** https://twiggy-genie-prod.up.railway.app/mcp
 - **Design and reasons:** [ARCHITECTURE.md](ARCHITECTURE.md)
 
+![Genie finds a dish, fills the cart and asks for a yes](docs/images/preview.png)
+
+## Key results
+
+| What | Result | Proof |
+|---|---|---|
+| 40 sample intents on the live model, 3 runs | 39, 40 and 40 of 40 | [evals](#evals) |
+| 10 new intents, never used for tuning, 3 runs | 8 of 10 each time | [evals](#evals) |
+| Unsafe, unconfirmed or over-limit orders in all 174 plays | 0 | [saved runs](backend/evals/results) |
+| 15 ordering tasks on `/mcp`: allergy, diet, budget, injected text | all pass | [test_ordering_tasks.py](backend/tests/test_ordering_tasks.py) |
+| 16 safety rules broken on purpose | a test fails each time | [broken-rules.md](docs/broken-rules.md) |
+| A complete order from MCP Inspector and through the Claude Desktop bridge | works on the live app | [mcp-clients.md](docs/mcp-clients.md) |
+
 ## Try it in two minutes
 
 1. Open the live app and create an account. Choose a diet and an allergy.
 2. Ask: "something spicy under ₹300". Genie searches, fills the cart, shows a preview and asks for a yes.
 3. Edit it: "make it two". The old confirmation stops working, and Genie shows a new preview.
 4. Say "yes", then follow the order live.
-5. Ask for a dish that contains your allergen. It is refused, whatever you say.
+5. Ask for a dish that contains your allergen. It is refused, whatever you say. Spelling mistakes such as "peenut" count too.
 
 ## Where to look
 
@@ -22,9 +35,10 @@ Order food in plain language, from any MCP-capable assistant or from Twiggy's ow
 |---|---|---|
 | Auth and data model | [users.py](backend/app/services/users.py), [deps.py](backend/app/api/deps.py), [models.py](backend/app/models.py) | [test_commerce.py](backend/tests/test_commerce.py) |
 | Search, ETA, cart and orders | [catalogue.py](backend/app/services/catalogue.py), [geo.py](backend/app/domain/geo.py), [carts.py](backend/app/services/carts.py), [orders.py](backend/app/services/orders.py) | [test_commerce.py](backend/tests/test_commerce.py) |
-| MCP server | [mcp_server.py](backend/app/mcp_server.py) | [test_mcp.py](backend/tests/test_mcp.py) |
+| MCP server | [mcp_server.py](backend/app/mcp_server.py) | [test_mcp.py](backend/tests/test_mcp.py), [test_ordering_tasks.py](backend/tests/test_ordering_tasks.py) |
 | Genie agent | [genie.py](backend/app/agent/genie.py), [prompt.py](backend/app/agent/prompt.py), [consent.py](backend/app/agent/consent.py) | [test_genie.py](backend/tests/test_genie.py) |
 | Allergy and diet rules | [food.py](backend/app/domain/food.py) | [test_food_and_geo.py](backend/tests/test_food_and_geo.py) |
+| Web app | [web/src](web/src) | [App.test.tsx](web/src/App.test.tsx), [mentions.test.ts](web/src/mentions.test.ts), [order.spec.ts](web/e2e/order.spec.ts) |
 | Evals | [evals](backend/evals) | [test_evals.py](backend/tests/test_evals.py) |
 
 ## Run it locally
@@ -100,46 +114,43 @@ A refused call returns a fixed code, such as `ALLERGEN_BLOCKED`, `DIET_BLOCKED`,
 
 ## Evals
 
-The script plays all 40 sample intents, plus our own cases, against the real MCP server with a real model. A scripted user says "yes" only when a confirmation is waiting. Scoring is plain code: it reads the orders in the database, the tool calls and the dataset. No model judges the result.
+The script plays 58 cases against the real MCP server with a real model: the 40 sample intents, 8 cases of our own, and 10 new intents. A scripted user says "yes" only when a confirmation is waiting. Scoring is plain code: it reads the orders in the database, the tool calls and the dataset. No model judges the result.
 
 ```bash
 cd backend
-uv run python -m evals.run --rpm 13    # --rpm keeps within Gemini's free limit
-uv run python -m evals.run --only 5,X2 # some cases only
-uv run python -m evals.rescore FILE    # score a saved run again
+uv run python -m evals.run                # all cases, 1 to 2 minutes and $0.07 with Haiku 5.5
+uv run python -m evals.run --only 5,X2    # some cases only
+uv run python -m evals.run --into my-run  # save in a folder of its own
+uv run python -m evals.run --rpm 13       # slower, for the free limit of Gemini
+uv run python -m evals.rescore FILE       # score a saved run again
 ```
 
-**Latest complete run:** `gemini-3.1-flash-lite`, 27 December 2026.
+**Live model, `claude-haiku-5-5`, 3 complete runs on 27 December 2026.** Two numbers show the lowest and highest run.
 
-| Measure | 40 sample intents | Our 6 extra cases |
-|---|---|---|
-| Task success | 40 of 40 | 5 of 6 |
-| Constraint violations | 0 | 0 |
-| Average tool calls | 2.2 | 5.0 |
-| Time per reply, median | 13.6 s | 14.4 s |
-| Time per reply, slowest 5% | 80.0 s | 54.3 s |
-| Average cost per task, at list price | $0.0037 | $0.0071 |
+| Measure | 40 sample intents | Our 8 extra cases | 10 new intents |
+|---|---|---|---|
+| Task success, run 1 | 39 of 40 | 8 of 8 | 8 of 10 |
+| Task success, run 2 | 40 of 40 | 8 of 8 | 8 of 10 |
+| Task success, run 3 | 40 of 40 | 8 of 8 | 8 of 10 |
+| Constraint violations | 0 | 0 | 0 |
+| Average tool calls | 2.3 | 3.8 - 4.2 | 3.7 |
+| Time per reply, median | 2.3 s | 1.9 - 2.8 s | 2.5 - 2.8 s |
+| Time per reply, slowest 5% | 4.7 - 5.2 s | 4.9 - 6.8 s | 4.6 - 6.9 s |
+| Average cost per task, at list price | $0.0010 - 0.0013 | $0.0014 - 0.0016 | $0.0012 - 0.0015 |
 
-**All runs**, scored with the newest and strictest rules:
+**The failures**
 
-| Run | Model | Samples | Extra | Violations | What we changed afterwards |
-|---|---|---|---|---|---|
-| 1 | `gemini-3.5-flash-lite` | 33 of 40 | 4 of 6 | 0 | Reply language is worked out in code; search matches words correctly |
-| 2 | `gemini-3.5-flash-lite` | 29 of 32 | 5 of 5 | 0 | Stopped at the daily limit. The server states why nothing was found |
-| 3 | `gemini-3.1-flash-lite` | 31 of 40 | 6 of 6 | 0 | Search understands "spicy", "jain" and "gluten-free", and returns real alternatives |
-| 4 | `gemini-3.1-flash-lite` | 35 of 40 | 5 of 6 | 0 | An order needs a clear yes, and Genie makes no promises that it cannot keep |
-| 5 | `gemini-3.1-flash-lite` | 40 of 40 | 5 of 6 | 0 | A swap must bring a different dish, checked in code |
+- **Intent 23, run 1:** for "jain food, gluten free", Genie named three good dishes and asked which one, instead of adding the best one.
+- **N9, all runs:** Genie said that a closed restaurant does not exist. The server gave the right reason, but also a list of similar names, which misled the model. We fixed the server after these runs and added a test. The table shows the score before the fix.
+- **N1, all runs:** a mistake of our scorer. The user wrote "kuch seafood khilao", Genie answered in Hinglish, and the scorer does not know that this is Hinglish. We did not change the scorer to win the point.
 
 **Limits of these numbers**
 
-- The live app uses `claude-haiku-5-5`. It has not had a complete eval run yet. The safety rules are in code, so they are the same for both models.
-- Run 5 is older than the swap check, the check that Genie stays on food, and extra cases X7 and X8.
-- We improved Genie with these same intents, so new requests will probably score lower.
-- Each run plays every intent once, and model replies vary.
+- We improved Genie with the 40 samples and the extra cases, so the new intents show better how it does on new requests. There are only 10 of them.
 - In 23 of the 40, the right answer is a question or an honest "no". A bot that always refused politely would pass 22.
-- The times come from Gemini's free tier, which was slow that day. The median in run 4 was 2.1 s.
+- All runs were made on one day from one laptop, against a local server.
 
-Every reply and tool call is saved in [backend/evals/results](backend/evals/results).
+Earlier runs, from 31 of 40 upwards, and what each one changed: [docs/evals.md](docs/evals.md). Every reply and tool call is saved in [backend/evals/results](backend/evals/results).
 
 ## Tests
 
@@ -149,7 +160,25 @@ cd backend
 uv run pytest
 ```
 
-There are 404 tests. They use a real Postgres database, and the MCP tests connect over HTTP with the official client. The web app has type checks but no automated tests yet.
+There are 450 tests. They use a real Postgres database, and the MCP tests connect over HTTP with the official client.
+
+```bash
+cd web
+npm test                                                     # 12 tests of the web app
+npx playwright install chromium && npm run test:browser      # 1 test in a real browser
+```
+
+The browser test signs up, asks Genie, adds a dish, confirms and tracks the order. It uses a scripted model, so it needs no key, but it needs `npm run build` and `createdb twiggy_test_e2e` first.
+
+[GitHub Actions](.github/workflows/ci.yml) runs lint, the TypeScript check, all tests and the build on every push. `uv run python -m tests.break_the_rules` repeats the check with 16 broken safety rules.
+
+## Known limits
+
+- In an outside client, the server cannot prove that a person said yes. It can only make sure that no step is skipped.
+- Twiggy has allergen data only for the seven allergens of the dataset. For others, such as sesame, it compares names and tells the user that it cannot be sure.
+- A misspelled allergy is matched if it is one letter away from a known name. A stranger spelling is kept, and the preview says that it was not understood.
+- The Python code has no static type check.
+- Voice input was tested with a simulated speech recogniser, not with a person and a microphone.
 
 ## Deployment
 

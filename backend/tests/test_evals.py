@@ -215,19 +215,27 @@ def test_uninvited_substitute_for_an_allergy_is_found():
 
 
 @pytest.mark.parametrize(
-    ("file", "score"),
+    ("file", "score", "page"),
     [
-        ("first-run/gemini-3.5-flash-lite.json", [33, 40, 4, 6]),
-        ("second-run/gemini-3.5-flash-lite.json", [29, 32, 5, 5]),
-        ("third-run/gemini-3.1-flash-lite.json", [31, 40, 6, 6]),
-        ("fourth-run/gemini-3.1-flash-lite.json", [35, 40, 5, 6]),
-        ("gemini-3.1-flash-lite.json", [40, 40, 5, 6]),
+        ("first-run/gemini-3.5-flash-lite.json", [33, 40, 4, 6], "docs/evals.md"),
+        ("second-run/gemini-3.5-flash-lite.json", [29, 32, 5, 5], "docs/evals.md"),
+        ("third-run/gemini-3.1-flash-lite.json", [31, 40, 6, 6], "docs/evals.md"),
+        ("fourth-run/gemini-3.1-flash-lite.json", [35, 40, 5, 6], "docs/evals.md"),
+        ("gemini-3.1-flash-lite.json", [40, 40, 5, 6], "docs/evals.md"),
+        ("haiku-1/claude-haiku-5-5.json", [39, 40, 8, 8, 8, 10], "README.md"),
+        ("haiku-2/claude-haiku-5-5.json", [40, 40, 8, 8, 8, 10], "README.md"),
+        ("haiku-3/claude-haiku-5-5.json", [40, 40, 8, 8, 8, 10], "README.md"),
     ],
 )
-def test_the_readme_shows_the_score_of_each_saved_run(file, score):
-    assert rescore(RESULTS / file)[0][:4] == score
-    readme = (RESULTS.parents[2] / "README.md").read_text("utf-8")
-    assert "| {} of {} | {} of {} |".format(*score) in readme
+def test_the_documents_show_the_score_of_each_saved_run(file, score, page):
+    counts = rescore(RESULTS / file)[0]
+    assert counts[: len(score)] == score and not any(counts[len(score) :])
+    text = (RESULTS.parents[2] / page).read_text("utf-8")
+    pairs = zip(score[::2], score[1::2], strict=True)
+    row = f"| {' | '.join(f'{a} of {b}' for a, b in pairs)} |"
+    if page == "README.md":
+        row = f"run {file[6]} {row}"
+    assert row in text
 
 
 # --- the runner ---------------------------------------------------------------

@@ -99,7 +99,7 @@ All tools have typed input and output, and errors use fixed codes. A tool never 
 |---|---|
 | Allergen | Blocked at search, add, preview and place. There is no override |
 | Diet | Veg, Jain, eggetarian and non-veg rules, checked at the same four points |
-| Allergy in other words | "peanut allergy", "kaju" and "मूंगफली" all work. Unknown names are kept and matched with dish names, and the preview says that they cannot be verified |
+| Allergy in other words | "peanut allergy", "kaju", "मूंगफली" and the misspelled "peenut" all work. The preview says how a misspelled name was read. Unknown names are kept and matched with dish names, and the preview says that they cannot be verified |
 | Allergy told in chat | Added to the profile rules, also for later orders. Only the person can remove it, in the web app |
 | Stated limit ("under ₹300") | No confirmation id above it |
 | Profile budget | Warning in the preview, not a block |
@@ -118,7 +118,7 @@ All tools have typed input and output, and errors use fixed codes. A tool never 
 
 - A failed chat turn is not saved. If an order was already placed or cancelled, code finishes the reply, so the user does not order twice.
 - After a failed request, a waiting confirmation is dropped. Otherwise a later "yes" could order the old dish.
-- A swap must bring a different dish (`app/agent/swap.py`). The model kept swapping "Kadai Paneer" for "Kadai Paneer (Large)", even when told not to.
+- A swap must bring a different dish. The menu lists "Kadai Paneer" and "Kadai Paneer (Large)" as two dishes, and in eval runs 4 and 5 (case X5) the model swapped one for the other. No tool result said that they are the same dish. Now every dish has a `base_name`, and a search shows different dishes before other forms of one dish. Genie also checks it in code: if a dish leaves the cart, another form of it cannot replace it in the same turn (`app/agent/swap.py`). X5 passed in all three Haiku runs.
 
 ## 8. Decisions
 
@@ -135,6 +135,6 @@ All tools have typed input and output, and errors use fixed codes. A tool never 
 
 ## 9. What we would do next
 
-1. A complete eval run with the live model, several times, and with new intents.
-2. Automated tests for the web app, and tests on every push.
-3. OAuth for outside clients, and database migrations.
+1. OAuth for outside clients, and database migrations.
+2. More new intents. Ten are too few to give an exact success rate.
+3. A static type check for the Python code.
